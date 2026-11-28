@@ -48,7 +48,7 @@ export function useChat(open: boolean) {
   const onlineBranchId = useOnlineCartStore((s) => s.branchId);
   const authBranchId = useAuthStore((s) => s.branchId);
   const branchId = [dineInBranchId, onlineBranchId, authBranchId, DINE_IN_BRANCH_ID, 1]
-    .find((value): value is number => Number.isInteger(value) && value > 0) ?? 1;
+    .find((value): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0) ?? 1;
   const guestKey = user ? undefined : getGuestKey();
   const owner = user?.id ?? guestKey ?? 'guest';
   const currentSessionKey = sessionKey(owner, branchId);
