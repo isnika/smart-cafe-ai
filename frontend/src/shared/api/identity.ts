@@ -157,9 +157,17 @@ export const uploadAvatar = async (file: File): Promise<string> => {
   return result.avatar;
 };
 export const requestPhoneChangeOtp = (newPhone: string) =>
-  http.post<string>('/users/me/contact/otp', { newPhone }, { snake: true });
-export const updatePhoneWithOtp = async (newPhone: string, otpCode: string) =>
-  toUser(await http.put<WireUser>('/users/me/contact', { newPhone, otpCode }, { snake: true }));
+  http.post<string>('/users/me/contact/otp', { phone: newPhone }, { snake: true });
+export const updatePhoneWithOtp = async (input: {
+  newPhone: string;
+  otpCode: string;
+  currentPhone?: string | null;
+}) => {
+  const body = input.currentPhone
+    ? { phone: input.currentPhone, newPhone: input.newPhone, otpCode: input.otpCode }
+    : { phone: input.newPhone, otpCode: input.otpCode };
+  return toUser(await http.put<WireUser>('/users/me/contact', body, { snake: true }));
+};
 export const changePassword = (input: { currentPassword: string; newPassword: string }) =>
   http.put<string>('/auth/change-password', input, { snake: true });
 export const listRoles = () => http.get<Role[]>('/admin/roles');

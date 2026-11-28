@@ -4,6 +4,7 @@ import { Camera, Check, ChevronRight, Gift, MapPin, Pencil, Plus, Trash2, UserRo
 import { Link } from 'react-router-dom';
 import { PATHS } from '@/app/routes';
 import { useAuthStore } from '@/features/auth/store';
+import { isPhone, normalizePhone } from '@/features/auth/validators';
 import { identityApi, engagementApi } from '@/shared/api';
 import type { Address } from '@/shared/types';
 import type { AddressInput } from '@/shared/api/identity';
@@ -76,8 +77,13 @@ export default function ProfilePage() {
 
   async function sendPhoneOtp(event: FormEvent) {
     event.preventDefault();
-    const normalized = phoneDraft.trim().replace(/[\s.()-]/g, '');
-    if (!/^\+?\d{10,12}$/.test(normalized)) { setPhoneError('Nhập số điện thoại hợp lệ.'); return; }
+    const normalized = normalizePhone(phoneDraft.trim());
+    if (!isPhone(normalized)) { setPhoneError('Số điện thoại chưa đúng định dạng, ví dụ: 0901234567 hoặc +84901234567'); return; }
+    const localPhone = (phone: string) => normalizePhone(phone).replace(/^\+84/, '0');
+    if (user?.phone && localPhone(user.phone) === localPhone(normalized)) {
+      setPhoneError('Số điện thoại mới phải khác số hiện tại.');
+      return;
+    }
     setPhoneBusy(true); setPhoneError('');
     try {
       await identityApi.requestPhoneChangeOtp(normalized);
@@ -86,12 +92,25 @@ export default function ProfilePage() {
     finally { setPhoneBusy(false); }
   }
 
+  async function resendPhoneOtp() {
+    setPhoneBusy(true); setPhoneError('');
+    try {
+      await identityApi.requestPhoneChangeOtp(phoneDraft);
+      setPhoneNotice('Đã gửi lại mã OTP.');
+    } catch (e) { setPhoneError(e instanceof Error ? e.message : 'Không gửi lại được mã.'); }
+    finally { setPhoneBusy(false); }
+  }
+
   async function verifyPhoneOtp(event: FormEvent) {
     event.preventDefault();
     if (!/^\d{6}$/.test(phoneOtp)) { setPhoneError('Nhập mã xác minh gồm 6 chữ số.'); return; }
     setPhoneBusy(true); setPhoneError('');
     try {
-      const saved = await identityApi.updatePhoneWithOtp(phoneDraft, phoneOtp);
+      const saved = await identityApi.updatePhoneWithOtp({
+        newPhone: phoneDraft,
+        otpCode: phoneOtp,
+        currentPhone: user?.phone,
+      });
       useAuthStore.setState({ user: saved }); setPhoneNotice('Đã cập nhật số điện thoại.');
       setPhoneOpen(false); setPhoneStep('phone'); setPhoneOtp('');
     } catch (e) { setPhoneError(e instanceof Error ? e.message : 'Mã xác minh không hợp lệ.'); }
@@ -241,7 +260,7 @@ export default function ProfilePage() {
       </form>
     </Modal>
     <Modal open={phoneOpen} onClose={() => { if (phoneBusy) return; setPhoneOpen(false); }} title={phoneStep === 'phone' ? 'Cập nhật số điện thoại' : 'Nhập mã xác minh'} size="sm">
-      {phoneStep === 'phone' ? <form className="space-y-3" onSubmit={(e) => void sendPhoneOtp(e)}><p className="text-caption text-gray-600">Mã xác minh sẽ được gửi tới email hiện tại đã xác minh của tài khoản.</p><Input label="Số điện thoại mới" type="tel" inputMode="tel" autoComplete="tel" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} required/>{phoneError && <p role="alert" className="text-caption text-error-strong">{phoneError}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setPhoneOpen(false)}>Huỷ</Button><Button type="submit" loading={phoneBusy}>Gửi mã OTP</Button></div></form> : <form className="space-y-3" onSubmit={(e) => void verifyPhoneOtp(e)}><p className="text-caption text-gray-600">Nhập mã 6 chữ số được gửi tới {user?.email || 'email đã xác minh'} để cập nhật {phoneDraft}.</p><Input label="Mã OTP" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneOtp} onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} required/><p role="status" className="text-caption text-primary-700">{phoneNotice}</p>{phoneError && <p role="alert" className="text-caption text-error-strong">{phoneError}</p>}<div className="flex justify-between gap-2"><Button type="button" variant="ghost" disabled={phoneBusy} onClick={() => { setPhoneStep('phone'); setPhoneError(''); }}>Đổi số</Button><div className="flex gap-2"><Button type="button" variant="outline" disabled={phoneBusy} onClick={() => void identityApi.requestPhoneChangeOtp(phoneDraft).then(() => setPhoneNotice('Đã gửi lại mã OTP.')).catch((e: unknown) => setPhoneError(e instanceof Error ? e.message : 'Không gửi lại được mã.'))}>Gửi lại mã</Button><Button type="submit" loading={phoneBusy}>Xác minh</Button></div></div></form>}
+      {phoneStep === 'phone' ? <form className="space-y-3" onSubmit={(e) => void sendPhoneOtp(e)}><p className="text-caption text-gray-600">Mã xác minh sẽ được gửi tới email hiện tại đã xác minh của tài khoản.</p><Input label="Số điện thoại mới" type="tel" inputMode="tel" autoComplete="tel" value={phoneDraft} onChange={(e) => { setPhoneDraft(e.target.value); setPhoneError(''); }} required/>{phoneError && <p role="alert" className="text-caption text-error-strong">{phoneError}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setPhoneOpen(false)}>Huỷ</Button><Button type="submit" loading={phoneBusy}>Gửi mã OTP</Button></div></form> : <form className="space-y-3" onSubmit={(e) => void verifyPhoneOtp(e)}><p className="text-caption text-gray-600">Nhập mã 6 chữ số được gửi tới {user?.email || 'email đã xác minh'} để cập nhật {phoneDraft}.</p><Input label="Mã OTP" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneOtp} onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} required/><p role="status" className="text-caption text-primary-700">{phoneNotice}</p>{phoneError && <p role="alert" className="text-caption text-error-strong">{phoneError}</p>}<div className="flex justify-between gap-2"><Button type="button" variant="ghost" disabled={phoneBusy} onClick={() => { setPhoneStep('phone'); setPhoneError(''); }}>Đổi số</Button><div className="flex gap-2"><Button type="button" variant="outline" disabled={phoneBusy} onClick={() => void resendPhoneOtp()}>Gửi lại mã</Button><Button type="submit" loading={phoneBusy}>Xác minh</Button></div></div></form>}
     </Modal>
   </div>;
 }
