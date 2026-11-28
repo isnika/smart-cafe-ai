@@ -35,8 +35,12 @@ public class SecurityConfig {
                                 "/chat/**",
                                 "/api/v1/chat",
                                 "/api/v1/chat/**",
-                                "/api/v1/ai/**"
+                                "/api/ai/**"
                         ).permitAll()
+                        .requestMatchers("/api/v1/ai/forecasting/**", "/api/forecasting/**")
+                        .hasAnyRole("MANAGER", "ADMIN")
+                        .requestMatchers("/api/v1/ai/recommendation", "/api/recommendation")
+                        .authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

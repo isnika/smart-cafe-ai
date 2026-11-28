@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -25,6 +26,9 @@ public class DataProviderService {
 
     @Value("${services.internal.key:smart-cafe-internal-key}")
     private String internalApiKey;
+
+    @Value("${services.internal.order-key:${ORDER_INTERNAL_API_KEY:smart-cafe-internal-order-key}}")
+    private String orderInternalApiKey;
 
     @Value("${services.internal.catalog-url:http://localhost:8082}")
     private String catalogBaseUrl;
@@ -91,8 +95,8 @@ public class DataProviderService {
             }
             return CatalogSearchResponse.builder().products(products).build();
         } catch (Exception e) {
-            log.warn("Không thể query catalog thật, fallback catalog cơ bản: {}", e.getMessage());
-            return fallbackCatalogSearch(query, branchId);
+            log.warn("Không thể query catalog thật; trả về kết quả rỗng để AI không bịa món/giá: {}", e.getMessage());
+            return CatalogSearchResponse.builder().products(List.of()).build();
         }
     }
 
@@ -168,6 +172,9 @@ public class DataProviderService {
      * Trả về danh mục Active và ma trận tương tác (tổng hợp mua/đánh giá), không chứa PII.
      */
     public RecommendationSnapshot getRecommendationSnapshot(Integer branchId) {
+        if (branchId == null || branchId < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "branch_id phải là số dương");
+        }
         String now = Instant.now().toString();
         List<SnapshotProduct> products = new ArrayList<>();
         List<SnapshotInteraction> interactions = new ArrayList<>();
@@ -188,23 +195,68 @@ public class DataProviderService {
                 List<Map<String, Object>> items = (List<Map<String, Object>>) catRes.get("data");
                 if (items != null) {
                     for (Map<String, Object> p : items) {
+                        String status = String.valueOf(p.getOrDefault("status", ""));
+                        boolean active = status.isBlank() || "Active".equalsIgnoreCase(status);
+                        boolean available = booleanValue(p.get("is_available"), false);
+                        Number price = numberValue(p.get("price"));
+                        if (price == null || price.longValue() <= 0 || !active) {
+                            continue;
+                        }
                         products.add(SnapshotProduct.builder()
-                                .productId((Integer) p.get("id"))
+                                .productId(integerValue(p.get("id")))
                                 .name((String) p.get("name"))
                                 .category((String) p.get("category_name"))
                                 .description((String) p.get("description"))
                                 .temperature((String) p.get("temperature"))
                                 .caffeineLevel((String) p.get("caffeine_level"))
-                                .priceVnd(p.get("base_price") != null ? ((Number) p.get("base_price")).longValue() : 35000L)
-                                .isActive(true)
-                                .isAvailable(true)
+                                .priceVnd(price.longValue())
+                                .isActive(active)
+                                .isAvailable(available)
                                 .build());
                     }
                 }
             }
         } catch (Exception e) {
-            log.warn("Không kết nối được catalog service để lấy recommendation snapshot: {}", e.getMessage());
-            products = defaultSnapshotProducts();
+            log.error("Không kết nối được catalog service để lấy recommendation snapshot", e);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Catalog service không sẵn sàng", e);
+        }
+
+        if (products.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Catalog không có sản phẩm đang bán cho branch");
+        }
+
+        try {
+            RestClient orderClient = RestClient.builder().baseUrl(orderBaseUrl).build();
+            Map<String, Object> orderRes = orderClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/api/v1/internal/orders/snapshot")
+                            .queryParam("branch_id", branchId).build())
+                    .header("X-Service-Key", orderInternalApiKey)
+                    .retrieve()
+                    .body(Map.class);
+            Map<String, Object> data = dataMap(orderRes);
+            List<Map<String, Object>> itemRows = listOfMaps(data.get("order_items"));
+            for (Map<String, Object> item : itemRows) {
+                String userId = text(item.get("user_id"));
+                Integer productId = integerValue(item.get("product_id"));
+                String purchasedAt = text(item.get("order_time"));
+                Number quantity = numberValue(item.get("quantity"));
+                if (!userId.isBlank() && productId != null && quantity != null
+                        && quantity.doubleValue() > 0 && !purchasedAt.isBlank()) {
+                    interactions.add(SnapshotInteraction.builder()
+                            .userId(userId)
+                            .productId(productId)
+                            .quantity(quantity.intValue())
+                            .nOrders(1)
+                            .lastPurchase(purchasedAt)
+                            .build());
+                }
+            }
+        } catch (Exception e) {
+            // A live catalog is still useful for anonymous/trending recommendations;
+            // never replace it with synthetic products when order history is down.
+            log.warn("Không lấy được lịch sử mua hàng cho recommendation snapshot: {}", e.getMessage());
         }
 
         return RecommendationSnapshot.builder()
@@ -220,28 +272,94 @@ public class DataProviderService {
      * Trả về orders, order_items, recipes, inventory của branch.
      */
     public ForecastingSnapshot getForecastingSnapshot(Integer branchId) {
-        int targetBranch = (branchId != null) ? branchId : 1;
+        if (branchId == null || branchId < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "branch_id là bắt buộc và phải là số dương");
+        }
+        int targetBranch = branchId;
         String now = Instant.now().toString();
-        String today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1).format(DateTimeFormatter.ISO_DATE);
-
         List<SnapshotOrder> orders = new ArrayList<>();
         List<SnapshotOrderItem> orderItems = new ArrayList<>();
         List<SnapshotRecipe> recipes = new ArrayList<>();
         List<SnapshotInventory> inventory = new ArrayList<>();
 
-        // Demo seed recipes & inventory thực tế theo schema
-        recipes.add(SnapshotRecipe.builder().branchId(targetBranch).variantId(1).ingredientId(1).ingredientName("Cà phê hạt Robusta").quantityRequired(20.0).unit("g").build());
-        recipes.add(SnapshotRecipe.builder().branchId(targetBranch).variantId(2).ingredientId(2).ingredientName("Sữa đặc Ngôi sao").quantityRequired(30.0).unit("g").build());
-        recipes.add(SnapshotRecipe.builder().branchId(targetBranch).variantId(3).ingredientId(3).ingredientName("Sữa tươi thanh trùng").quantityRequired(150.0).unit("ml").build());
+        try {
+            RestClient orderClient = RestClient.builder().baseUrl(orderBaseUrl).build();
+            Map<String, Object> orderRes = orderClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/api/v1/internal/orders/snapshot")
+                            .queryParam("branch_id", targetBranch).build())
+                    .header("X-Service-Key", orderInternalApiKey)
+                    .retrieve()
+                    .body(Map.class);
+            Map<String, Object> data = dataMap(orderRes);
+            for (Map<String, Object> row : listOfMaps(data.get("orders"))) {
+                orders.add(SnapshotOrder.builder()
+                        .orderId(text(row.get("order_id")))
+                        .branchId(integerValue(row.get("branch_id")))
+                        .orderTime(text(row.get("order_time")))
+                        .orderTotalVnd(numberValue(row.get("order_total_vnd")) == null ? null : numberValue(row.get("order_total_vnd")).longValue())
+                        .orderStatus(text(row.get("order_status")))
+                        .paymentStatus(text(row.get("payment_status")))
+                        .build());
+            }
+            for (Map<String, Object> row : listOfMaps(data.get("order_items"))) {
+                orderItems.add(SnapshotOrderItem.builder()
+                        .orderId(text(row.get("order_id")))
+                        .branchId(integerValue(row.get("branch_id")))
+                        .productId(integerValue(row.get("product_id")))
+                        .variantId(integerValue(row.get("variant_id")))
+                        .productName(text(row.get("product_name")))
+                        .quantity(numberValue(row.get("quantity")) == null ? null : numberValue(row.get("quantity")).intValue())
+                        .build());
+            }
 
-        inventory.add(SnapshotInventory.builder().branchId(targetBranch).ingredientId(1).ingredientName("Cà phê hạt Robusta").unit("g").quantityInStock(50000.0).reservedQuantity(1000.0).reorderLevel(10000.0).build());
-        inventory.add(SnapshotInventory.builder().branchId(targetBranch).ingredientId(2).ingredientName("Sữa đặc Ngôi sao").unit("g").quantityInStock(30000.0).reservedQuantity(500.0).reorderLevel(5000.0).build());
-        inventory.add(SnapshotInventory.builder().branchId(targetBranch).ingredientId(3).ingredientName("Sữa tươi thanh trùng").unit("ml").quantityInStock(80000.0).reservedQuantity(2000.0).reorderLevel(15000.0).build());
+            RestClient inventoryClient = RestClient.builder().baseUrl(inventoryBaseUrl).build();
+            Map<String, Object> inventoryRes = inventoryClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/api/v1/internal/inventory/snapshot")
+                            .queryParam("branch_id", targetBranch).build())
+                    .header("X-Service-Key", internalApiKey)
+                    .retrieve()
+                    .body(Map.class);
+            Map<String, Object> inventoryData = dataMap(inventoryRes);
+            for (Map<String, Object> row : listOfMaps(inventoryData.get("recipes"))) {
+                recipes.add(SnapshotRecipe.builder()
+                        .branchId(targetBranch).variantId(integerValue(row.get("variant_id")))
+                        .ingredientId(integerValue(row.get("ingredient_id")))
+                        .ingredientName(text(row.get("ingredient_name")))
+                        .quantityRequired(numberValue(row.get("quantity_required")) == null ? null : numberValue(row.get("quantity_required")).doubleValue())
+                        .unit(text(row.get("unit"))).build());
+            }
+            for (Map<String, Object> row : listOfMaps(inventoryData.get("inventory"))) {
+                inventory.add(SnapshotInventory.builder()
+                        .branchId(targetBranch).ingredientId(integerValue(row.get("ingredient_id")))
+                        .ingredientName(text(row.get("ingredient_name"))).unit(text(row.get("unit")))
+                        .quantityInStock(numberValue(row.get("quantity_in_stock")) == null ? null : numberValue(row.get("quantity_in_stock")).doubleValue())
+                        .reservedQuantity(numberValue(row.get("reserved_quantity")) == null ? null : numberValue(row.get("reserved_quantity")).doubleValue())
+                        .reorderLevel(numberValue(row.get("reorder_level")) == null ? null : numberValue(row.get("reorder_level")).doubleValue())
+                        .build());
+            }
+        } catch (Exception e) {
+            log.error("Không lấy được forecasting snapshot từ backend nghiệp vụ", e);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Order/inventory service không sẵn sàng", e);
+        }
+
+        if (orders.isEmpty() || orderItems.isEmpty() || recipes.isEmpty() || inventory.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Dữ liệu thật cho forecasting chưa đủ");
+        }
+
+        String completeThrough = orders.stream()
+                .map(SnapshotOrder::getOrderTime)
+                .filter(Objects::nonNull)
+                .max(String::compareTo)
+                .map(this::datePart)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Forecasting snapshot thiếu order_time"));
 
         return ForecastingSnapshot.builder()
                 .version("forecast-snap-v1")
                 .generatedAt(now)
-                .completeThrough(today)
+                .completeThrough(completeThrough)
                 .coverageComplete(true)
                 .timezone("Asia/Ho_Chi_Minh")
                 .orders(orders)
@@ -251,47 +369,48 @@ public class DataProviderService {
                 .build();
     }
 
-    // --- Helper Fallbacks ---
-    private CatalogSearchResponse fallbackCatalogSearch(String query, Integer branchId) {
-        List<LiveProduct> list = new ArrayList<>();
-        list.add(LiveProduct.builder()
-                .id(1)
-                .name("Cà phê đen đá")
-                .description("Cà phê phin truyền thống thơm đậm vị")
-                .temperature("Iced")
-                .caffeineLevel("High")
-                .branchName("Chi nhánh chính")
-                .updatedAt(Instant.now().toString())
-                .variants(List.of(LiveVariant.builder().id(1).variantName("M").price(25000L).isAvailable(true).build()))
-                .build());
-        list.add(LiveProduct.builder()
-                .id(2)
-                .name("Cà phê sữa đá")
-                .description("Cà phê phin pha với sữa đặc ngọt béo hài hòa")
-                .temperature("Iced")
-                .caffeineLevel("Medium")
-                .branchName("Chi nhánh chính")
-                .updatedAt(Instant.now().toString())
-                .variants(List.of(LiveVariant.builder().id(2).variantName("M").price(29000L).isAvailable(true).build()))
-                .build());
-        list.add(LiveProduct.builder()
-                .id(3)
-                .name("Bạc xỉu")
-                .description("Nhiều sữa ít cà phê, béo ngậy ngọt ngào")
-                .temperature("Hot_Or_Iced")
-                .caffeineLevel("Low")
-                .branchName("Chi nhánh chính")
-                .updatedAt(Instant.now().toString())
-                .variants(List.of(LiveVariant.builder().id(3).variantName("M").price(32000L).isAvailable(true).build()))
-                .build());
-        return CatalogSearchResponse.builder().products(list).build();
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> dataMap(Map<String, Object> response) {
+        if (response == null) return Collections.emptyMap();
+        Object data = response.get("data");
+        return data instanceof Map ? (Map<String, Object>) data : response;
     }
 
-    private List<SnapshotProduct> defaultSnapshotProducts() {
-        return List.of(
-                SnapshotProduct.builder().productId(1).name("Cà phê đen đá").category("Coffee").priceVnd(25000L).isActive(true).isAvailable(true).build(),
-                SnapshotProduct.builder().productId(2).name("Cà phê sữa đá").category("Coffee").priceVnd(29000L).isActive(true).isAvailable(true).build(),
-                SnapshotProduct.builder().productId(3).name("Bạc xỉu").category("Coffee").priceVnd(32000L).isActive(true).isAvailable(true).build()
-        );
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> listOfMaps(Object value) {
+        if (!(value instanceof List<?> list)) return List.of();
+        return list.stream().filter(Map.class::isInstance)
+                .map(item -> (Map<String, Object>) item).toList();
     }
+
+    private Integer integerValue(Object value) {
+        return value instanceof Number number ? number.intValue() : value == null ? null : Integer.valueOf(value.toString());
+    }
+
+    private Number numberValue(Object value) {
+        return value instanceof Number number ? number : value == null ? null : new java.math.BigDecimal(value.toString());
+    }
+
+    private boolean booleanValue(Object value, boolean fallback) {
+        if (value instanceof Boolean bool) return bool;
+        if (value == null) return fallback;
+        return Boolean.parseBoolean(value.toString());
+    }
+
+    private String text(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private String datePart(String timestamp) {
+        try {
+            return LocalDateTime.parse(timestamp).toLocalDate().toString();
+        } catch (Exception ignored) {
+            try {
+                return Instant.parse(timestamp).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().toString();
+            } catch (Exception ignoredAgain) {
+                return timestamp.length() >= 10 ? timestamp.substring(0, 10) : timestamp;
+            }
+        }
+    }
+
 }

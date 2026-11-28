@@ -3,6 +3,7 @@ package com.smart_cafe_ai.intelligence_service.controller;
 import com.smart_cafe_ai.intelligence_service.dto.chat.ChatRequest;
 import com.smart_cafe_ai.intelligence_service.dto.chat.ChatResponse;
 import com.smart_cafe_ai.intelligence_service.dto.chat.ChatReply;
+import com.smart_cafe_ai.intelligence_service.dto.chat.ChatMessageDto;
 import com.smart_cafe_ai.intelligence_service.dto.chat.ChatSessionDto;
 import com.smart_cafe_ai.intelligence_service.dto.chat.CreateChatSessionRequest;
 import com.smart_cafe_ai.intelligence_service.dto.chat.ReindexResponse;

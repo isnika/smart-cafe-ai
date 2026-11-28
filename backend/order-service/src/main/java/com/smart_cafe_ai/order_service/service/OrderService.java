@@ -224,6 +224,36 @@ public class OrderService {
     }
     @Transactional(readOnly=true) public Object internal(Long id){return events.snapshot(find(id));}
     @Transactional(readOnly=true) public Object internalSession(Long id,PaymentStatus payment){return (payment==null?orders.findByTableSessionIdOrderById(id):orders.findByTableSessionIdAndPaymentStatusOrderById(id,payment)).stream().filter(o->o.status!=Status.Cancelled&&o.status!=Status.Rejected).map(events::summary).toList();}
+    @Transactional(readOnly=true)
+    public Map<String,Object> aiSnapshot(Integer branchId) {
+        var branchOrders = orders.findByBranchIdOrderByCreatedAtAsc(branchId);
+        var orderRows = new ArrayList<Map<String,Object>>();
+        var itemRows = new ArrayList<Map<String,Object>>();
+        for (var order : branchOrders) {
+            var orderTime = order.completedAt != null ? order.completedAt : order.createdAt;
+            orderRows.add(new LinkedHashMap<>(Map.ofEntries(
+                    Map.entry("order_id", String.valueOf(order.id)),
+                    Map.entry("branch_id", order.branchId),
+                    Map.entry("order_time", orderTime),
+                    Map.entry("order_total_vnd", order.finalAmount),
+                    Map.entry("order_status", order.status.name()),
+                    Map.entry("payment_status", order.paymentStatus.name())
+            )));
+            for (var item : order.items) {
+                var row = new LinkedHashMap<String,Object>();
+                row.put("order_id", String.valueOf(order.id));
+                row.put("branch_id", order.branchId);
+                row.put("product_id", item.productId);
+                row.put("variant_id", item.variantId);
+                row.put("product_name", item.productName);
+                row.put("quantity", item.quantity);
+                row.put("user_id", order.userId);
+                row.put("order_time", orderTime);
+                itemRows.add(row);
+            }
+        }
+        return Map.of("orders", orderRows, "order_items", itemRows);
+    }
     private static boolean blank(String value){return value==null||value.isBlank();}
     private static String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception ex){throw new IllegalStateException(ex);}}
 }

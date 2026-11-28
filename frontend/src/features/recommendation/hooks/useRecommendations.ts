@@ -25,7 +25,8 @@ export function useRecommendations({ excludeProductId, limit = RECOMMENDATION_LI
   const dineInBranchId = useDineInCartStore((state) => state.branchId);
   const onlineBranchId = useOnlineCartStore((state) => state.branchId);
   const authBranchId = useAuthStore((state) => state.branchId);
-  const branchId = dineInBranchId ?? onlineBranchId ?? authBranchId ?? DINE_IN_BRANCH_ID;
+  const branchId = [dineInBranchId, onlineBranchId, authBranchId, DINE_IN_BRANCH_ID, 1]
+    .find((value): value is number => Number.isInteger(value) && value > 0) ?? 1;
   const mode = excludeProductId === undefined ? 'personalized' : 'similar';
   const recommendations = useQuery({
     queryKey: [...RECOMMENDATIONS_KEY, userId, branchId, mode, excludeProductId, limit],

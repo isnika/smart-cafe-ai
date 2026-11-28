@@ -127,5 +127,11 @@ export default defineConfig({
     },
   },
   // Node fetch cần URL tuyệt đối; MSW (setupServer) chặn đúng base này trong test.
-  test: { env: { VITE_API_BASE_URL: 'http://localhost/api' }, maxWorkers: 1 },
+  test: {
+    env: {
+      VITE_API_BASE_URL: 'http://localhost/api',
+      VITE_ENABLE_AI_DIRECT_FALLBACK: 'true',
+    },
+    maxWorkers: 1,
+  },
 })

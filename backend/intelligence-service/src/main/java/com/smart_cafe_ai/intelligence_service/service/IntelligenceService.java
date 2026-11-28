@@ -11,6 +11,8 @@ import com.smart_cafe_ai.intelligence_service.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 
@@ -56,6 +58,7 @@ public class IntelligenceService {
      * ghi đè user_id bằng subject trích xuất từ JWT token.
      */
     public RecommendationResponse getRecommendations(RecommendationRequest request, String authorization, Integer branchId) {
+        request.setUserId(null);
         if (authorization != null && authorization.startsWith("Bearer ")) {
             String token = authorization.substring(7);
             String verifiedUserId = jwtService.extractUserId(token);
@@ -70,6 +73,7 @@ public class IntelligenceService {
      * 4. Dự báo doanh thu
      */
     public RevenueForecastResponse forecastRevenue(RevenueForecastRequest request, String authorization) {
+        requireForecastAccess(request.getBranchId(), authorization);
         return aiServiceClient.forecastRevenue(request, authorization);
     }
 
@@ -77,6 +81,7 @@ public class IntelligenceService {
      * 5. Dự báo nhu cầu sản phẩm
      */
     public ProductForecastResponse forecastProducts(TargetDateRequest request, String authorization) {
+        requireForecastAccess(request.getBranchId(), authorization);
         return aiServiceClient.forecastProducts(request, authorization);
     }
 
@@ -84,6 +89,29 @@ public class IntelligenceService {
      * 6. Dự báo tiêu hao nguyên liệu
      */
     public InventoryForecastResponse forecastInventory(TargetDateRequest request, String authorization) {
+        requireForecastAccess(request.getBranchId(), authorization);
         return aiServiceClient.forecastInventory(request, authorization);
+    }
+
+    private void requireForecastAccess(Integer branchId, String authorization) {
+        if (branchId == null || branchId < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "branch_id là bắt buộc và phải là số dương");
+        }
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Cần Bearer Token");
+        }
+        String token = authorization.substring(7).trim();
+        if (!jwtService.isTokenValid(token)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ hoặc đã hết hạn");
+        }
+        String role = jwtService.extractRole(token);
+        if (role == null || !(role.equalsIgnoreCase("ROLE_MANAGER") || role.equalsIgnoreCase("ROLE_ADMIN")
+                || role.equalsIgnoreCase("MANAGER") || role.equalsIgnoreCase("ADMIN"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Không có quyền xem forecasting");
+        }
+        Integer tokenBranch = jwtService.extractBranchId(token);
+        if (tokenBranch != null && !role.toUpperCase().contains("ADMIN") && !tokenBranch.equals(branchId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Không có quyền trên chi nhánh này");
+        }
     }
 }

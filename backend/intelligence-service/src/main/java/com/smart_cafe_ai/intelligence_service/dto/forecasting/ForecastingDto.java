@@ -1,5 +1,6 @@
 package com.smart_cafe_ai.intelligence_service.dto.forecasting;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -69,6 +70,7 @@ public class ForecastingDto {
     @AllArgsConstructor
     public static class TargetDateRequest {
         @JsonProperty("target_date")
+        @JsonAlias("forecast_date")
         private String targetDate;
 
         @JsonProperty("branch_id")
@@ -81,6 +83,7 @@ public class ForecastingDto {
     @AllArgsConstructor
     public static class ProductForecastResponse {
         @JsonProperty("target_date")
+        @JsonAlias("forecast_date")
         private String targetDate;
 
         @JsonProperty("branch_id")

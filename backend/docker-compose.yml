@@ -473,6 +473,13 @@ services:
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-root}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-root}
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      # ai-service is commonly exposed on the host during local Docker runs.
+      # Override with http://ai-service:8000 when it is on this compose network.
+      AI_SERVICE_URL: ${AI_SERVICE_URL:-http://host.docker.internal:8000}
+      CATALOG_INTERNAL_BASE_URL: ${CATALOG_INTERNAL_BASE_URL:-http://catalog-service:8082}
+      ORDER_INTERNAL_BASE_URL: ${ORDER_INTERNAL_BASE_URL:-http://order-service:8084}
+      INVENTORY_INTERNAL_BASE_URL: ${INVENTORY_INTERNAL_BASE_URL:-http://inventory-service:8086}
+      ORDER_INTERNAL_API_KEY: ${ORDER_INTERNAL_API_KEY:-smart-cafe-internal-order-key}
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
     depends_on:
       mysql:

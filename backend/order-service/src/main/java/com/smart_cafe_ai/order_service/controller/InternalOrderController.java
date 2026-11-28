@@ -16,4 +16,5 @@ public class InternalOrderController {
     private final Access access;
     @GetMapping("/{id}") public ApiResponse order(@RequestHeader(name="X-Service-Key",required=false) String key,@PathVariable @Positive Long id){access.internal(key);return ApiResponse.ok(orders.internal(id));}
     @GetMapping("/by-table-session/{tableSessionId}") public ApiResponse session(@RequestHeader(name="X-Service-Key",required=false) String key,@PathVariable @Positive Long tableSessionId,@RequestParam(name="payment_status",defaultValue="Unpaid") PaymentStatus payment){access.internal(key);return ApiResponse.ok(orders.internalSession(tableSessionId,payment));}
+    @GetMapping("/snapshot") public ApiResponse snapshot(@RequestHeader(name="X-Service-Key",required=false) String key,@RequestParam(name="branch_id") @Positive Integer branchId){access.internal(key);return ApiResponse.ok(orders.aiSnapshot(branchId));}
 }

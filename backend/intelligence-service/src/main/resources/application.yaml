@@ -38,7 +38,9 @@ eureka:
 # AI Service Configuration
 ai:
   service:
-    base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    # When intelligence-service runs in Docker and ai-service runs on the host,
+    # localhost points back to the Java container, not to FastAPI.
+    base-url: ${AI_SERVICE_URL:http://host.docker.internal:8000}
     reindex-key: ${CHAT_REINDEX_API_KEY:smart-cafe-reindex-secret}
     # Áp dụng cho cả kết nối và đọc response từ ai-service.
     timeout-seconds: ${AI_TIMEOUT_SECONDS:15}
@@ -52,6 +54,7 @@ jwt:
 services:
   internal:
     key: ${INTERNAL_API_KEY:smart-cafe-internal-key}
+    order-key: ${ORDER_INTERNAL_API_KEY:smart-cafe-internal-order-key}
     catalog-url: ${CATALOG_INTERNAL_BASE_URL:http://localhost:8082}
     order-url: ${ORDER_INTERNAL_BASE_URL:http://localhost:8084}
     store-url: ${STORE_INTERNAL_BASE_URL:http://localhost:8083}

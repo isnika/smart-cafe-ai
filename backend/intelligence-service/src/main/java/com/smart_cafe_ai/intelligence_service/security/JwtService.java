@@ -49,6 +49,23 @@ public class JwtService {
         }
     }
 
+    public String extractRole(String token) {
+        try {
+            return getClaims(token).get("role", String.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public Integer extractBranchId(String token) {
+        try {
+            Number branchId = getClaims(token).get("branch_id", Number.class);
+            return branchId == null ? null : branchId.intValue();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public Claims getClaims(String token) {
         return Jwts.parser()
                 .verifyWith(secretKey)

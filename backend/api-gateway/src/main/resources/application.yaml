@@ -38,7 +38,7 @@ spring:
           '[/**]':
             allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
             allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-            allowedHeaders: [Authorization, Content-Type, Accept, Origin, X-Requested-With]
+            allowedHeaders: [Authorization, Content-Type, Accept, Origin, X-Requested-With, X-Branch-Id, X-Guest-Key, X-Service-Key]
             exposedHeaders: [Authorization]
             allowCredentials: true
             maxAge: 3600
@@ -151,7 +151,7 @@ spring:
         - id: intelligence-service
           uri: lb://INTELLIGENCE-SERVICE
           predicates:
-            - Path=/api/v1/chat, /api/v1/chat/**, /api/v1/ai/**
+            - Path=/api/v1/chat, /api/v1/chat/**, /api/v1/ai/**, /api/ai/**
 
 eureka:
   client:

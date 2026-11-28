@@ -13,10 +13,14 @@ import { http, isApiError } from './http';
 
 const AI = '/ai';
 const AI_DIRECT = '/ai-service';
+// Direct AI calls bypass backend authentication and live-data ownership. Keep
+// them opt-in for local diagnostics only; production must go through gateway.
+const ENABLE_DIRECT_AI_FALLBACK = import.meta.env.VITE_ENABLE_AI_DIRECT_FALLBACK === 'true';
 // API Gateway định tuyến chat tại /api/v1/chat/** (không có /intelligence/chat/**).
 const CHAT = '/chat';
 const canFallbackToAiService = (error: unknown) =>
-  isApiError(error) && (error.status === 403 || error.status === 404 || error.status === 503 || error.status === 504 || error.status === 0);
+  ENABLE_DIRECT_AI_FALLBACK && isApiError(error)
+  && (error.status === 403 || error.status === 404 || error.status === 503 || error.status === 504 || error.status === 0);
 
 export interface ChatCompletionRequest {
   message: string;
