@@ -775,7 +775,23 @@ class RAGPipeline:
         if warm_embeddings and not getattr(self.retriever, "_embedding_disabled", True):
             embed = getattr(self.retriever, "_embed", None)
             if callable(embed):
-                await asyncio.to_thread(embed, ["kiểm tra sẵn sàng"], "query: ")
+                try:
+                    await asyncio.to_thread(embed, ["kiểm tra sẵn sàng"], "query: ")
+                except ModuleNotFoundError as exc:
+                    # Embeddings are an optional acceleration layer. The
+                    # lexical/BM25 retriever remains valid when the optional
+                    # sentence-transformers stack is not installed in a
+                    # lightweight runtime image.
+                    if exc.name not in {
+                        "sentence_transformers",
+                        "torch",
+                        "transformers",
+                    }:
+                        raise
+                    self.retriever._embedding_disabled = True
+                    logger.warning(
+                        "Không có dependency embedding; tiếp tục với lexical retrieval"
+                    )
         if warm_llm and not isinstance(self.llm, ExtractiveLLM):
             await self.llm.generate(
                 "Chỉ trả lời OK.",

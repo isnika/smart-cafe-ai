@@ -163,7 +163,12 @@ def normalize_interactions(df: pd.DataFrame) -> pd.DataFrame:
     result["quantity"] = pd.to_numeric(result["quantity"], errors="coerce")
     result["n_orders"] = pd.to_numeric(result["n_orders"], errors="coerce")
     result["rating"] = pd.to_numeric(result["rating"], errors="coerce")
-    result["last_purchase"] = pd.to_datetime(result["last_purchase"], errors="coerce")
+    # Backend snapshots serialize ISO timestamps with a UTC offset while the
+    # demo CSVs use naive timestamps. Normalize both to UTC-aware values so
+    # recency/trending comparisons never mix aware and naive datetimes.
+    result["last_purchase"] = pd.to_datetime(
+        result["last_purchase"], errors="coerce", utc=True
+    )
     result = result.dropna(subset=["product_id", "quantity", "n_orders", "last_purchase"])
     result = result[result["user_id"] != ""]
     result = result[(result["quantity"] > 0) & (result["n_orders"] > 0)]

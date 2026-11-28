@@ -343,7 +343,11 @@ public class DataProviderService {
                     "Order/inventory service không sẵn sàng", e);
         }
 
-        if (orders.isEmpty() || orderItems.isEmpty() || recipes.isEmpty() || inventory.isEmpty()) {
+        // Recipes are needed by the inventory-usage forecast, but not by the
+        // revenue/product-demand models. Keep the live snapshot usable for
+        // those models and let AI return explicit insufficient_data rows for
+        // inventory until Recipes is configured in inventory-service.
+        if (orders.isEmpty() || orderItems.isEmpty() || inventory.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Dữ liệu thật cho forecasting chưa đủ");
         }

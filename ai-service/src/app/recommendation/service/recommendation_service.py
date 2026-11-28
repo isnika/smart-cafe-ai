@@ -210,7 +210,9 @@ class RecommendationService:
         if history.empty:
             return history
 
-        history["last_purchase"] = pd.to_datetime(history["last_purchase"], errors="coerce")
+        history["last_purchase"] = pd.to_datetime(
+            history["last_purchase"], errors="coerce", utc=True
+        )
         age_days = (
             self.as_of - history["last_purchase"]
         ).dt.total_seconds().div(86400).fillna(365).clip(lower=0)
@@ -283,7 +285,9 @@ class RecommendationService:
     def _popular_scores(self) -> tuple[dict[int, float], bool]:
         if self.interactions.empty:
             return {}, False
-        last_purchase = pd.to_datetime(self.interactions["last_purchase"], errors="coerce")
+        last_purchase = pd.to_datetime(
+            self.interactions["last_purchase"], errors="coerce", utc=True
+        )
         recent = self.interactions[
             last_purchase >= self.as_of - pd.Timedelta(days=self.trending_window_days)
         ]

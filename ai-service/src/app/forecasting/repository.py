@@ -174,8 +174,6 @@ def _normalize_snapshot(
         raise ForecastingDataUnavailable("Forecasting snapshot không có orders hợp lệ.")
     if not raw_items:
         raise ForecastingDataUnavailable("Forecasting snapshot không có order_items hợp lệ.")
-    if not raw_recipes:
-        raise ForecastingDataUnavailable("Forecasting snapshot không có recipes hợp lệ.")
     if not raw_inventory:
         raise ForecastingDataUnavailable("Forecasting snapshot không có inventory hợp lệ.")
     coverage_complete = _payload_value(payload, "coverage_complete")
@@ -186,7 +184,15 @@ def _normalize_snapshot(
 
     orders, order_quality = normalize_orders(pd.DataFrame(raw_orders), branch_id)
     items, item_quality = normalize_order_items(pd.DataFrame(raw_items), branch_id)
-    recipes_frame = pd.DataFrame(raw_recipes)
+    # Recipes are required only for ingredient-usage forecasting. Revenue and
+    # product-demand forecasting remain valid with a live order snapshot even
+    # when the inventory service has no recipe rows yet. Keep an empty frame
+    # with the normalized schema so the inventory endpoint can report explicit
+    # ``insufficient_data`` rows instead of failing the whole forecasting API.
+    recipes_frame = pd.DataFrame(
+        raw_recipes,
+        columns=["variant_id", "ingredient_id", "ingredient_name", "quantity_required", "unit", "branch_id"],
+    )
     if demo_product_recipe_mapping and "variant_id" not in recipes_frame.columns:
         recipes_frame = recipes_frame.rename(columns={"product_id": "variant_id"})
     recipes, recipe_quality = normalize_recipes(recipes_frame, branch_id)
