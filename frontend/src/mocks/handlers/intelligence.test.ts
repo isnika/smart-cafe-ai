@@ -117,6 +117,30 @@ describe('intelligenceApi.listForecasts', () => {
 });
 
 describe('intelligenceApi.getRecommendations', () => {
+  it('always sends discovery false and a valid snake_case top_k by default', async () => {
+    token = await login('customer@smartcafe.vn');
+    let requestBody: Record<string, unknown> | undefined;
+    server.use(
+      http.post(url('/ai/recommendation'), async ({ request }) => {
+        requestBody = await request.json() as Record<string, unknown>;
+        return HttpResponse.json({
+          branch_id: BRANCH_ID,
+          strategy: 'personalized',
+          model_version: 'mock-ai-recommendation',
+          recommendations: [],
+        });
+      }),
+    );
+
+    await intelligenceApi.getRecommendations({ mode: 'personalized' }, BRANCH_ID);
+
+    expect(requestBody).toMatchObject({
+      mode: 'personalized',
+      discovery: false,
+      top_k: 5,
+    });
+  });
+
   it('uses the AI Gateway response and normalizes its snake_case fields', async () => {
     token = await login('customer@smartcafe.vn');
     const response = await intelligenceApi.getRecommendations(
