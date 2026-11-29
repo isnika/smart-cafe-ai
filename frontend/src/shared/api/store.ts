@@ -103,7 +103,7 @@ export const createLeaveRequest = (input: { leaveType: LeaveType; startDate: str
 export const cancelLeaveRequest = (id: number) => http.post<LeaveRequest>(`/leave-requests/${id}/cancel`);
 export const listLeaveRequests = (params: { branchId?: number; status?: string } = {}) =>
   http.get<LeaveRequest[]>('/leave-requests', { query: { branch_id: params.branchId, status: params.status } });
-export const decideLeaveRequest = (id: number, input: { status: 'Approved' | 'Rejected'; decisionNote?: string }) =>
-  http.patch<LeaveRequest>(`/leave-requests/${id}/decision`, { status: input.status }, { snake: true });
+export const decideLeaveRequest = (id: number, input: { status: 'Approved' | 'Rejected'; decisionNote?: string; confirmAffectedShifts?: boolean }) =>
+  http.patch<LeaveRequest>(`/leave-requests/${id}/decision`, input, { snake: true });
 export const checkIn = (input: TimekeepingCheckInInput) => http.post<Timekeeping>('/timekeeping/check-in', input, { snake: true });
 export const checkOut = (input: TimekeepingCheckOutInput) => http.post<Timekeeping>('/timekeeping/check-out', input, { snake: true });

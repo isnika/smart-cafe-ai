@@ -35,7 +35,7 @@ function currentStaff(request: Request): { account: NonNullable<ReturnType<typeo
 function leaveView(request: LeaveRequest): LeaveRequest {
   const staff = db.staffProfiles.find((s) => s.id === request.staffId);
   const account = staff ? MOCK_ACCOUNTS.find((a) => a.id === staff.userId) : undefined;
-  return { ...request, employeeCode: staff?.employeeCode ?? null, staff: { userInfo: { fullName: account?.fullName ?? null } } };
+  return { ...request, employeeCode: staff?.employeeCode ?? null, affectedSchedules: db.schedules.filter((s) => s.staffId === request.staffId && s.workDate >= request.startDate && s.workDate <= request.endDate).map(toView), staff: { jobTitle: staff?.jobTitle, userInfo: { fullName: account?.fullName ?? null, roleName: account?.roleName ?? null } } };
 }
 
 function nextLeaveId(): number {
@@ -77,7 +77,7 @@ export const workforceHandlers = [
   http.get(url('/staff-profiles'), guarded(({ request }) => {
     requireManager(request);
     const branch = new URL(request.url).searchParams.get('branch_id');
-    return HttpResponse.json(db.staffProfiles.filter((s) => !branch || s.branchId === Number(branch)).map((s) => ({ ...s, userInfo: { fullName: MOCK_ACCOUNTS.find((a) => a.id === s.userId)?.fullName } })));
+    return HttpResponse.json(db.staffProfiles.filter((s) => !branch || s.branchId === Number(branch)).map((s) => ({ ...s, userInfo: { fullName: MOCK_ACCOUNTS.find((a) => a.id === s.userId)?.fullName, roleName: MOCK_ACCOUNTS.find((a) => a.id === s.userId)?.roleName } })));
   })),
   http.get(url('/shifts'), guarded(({ request }) => {
     requireManager(request);
@@ -108,7 +108,7 @@ export const workforceHandlers = [
   })),
   http.get(url('/schedules'), guarded(({ request }) => {
     requireManager(request); const q = new URL(request.url).searchParams;
-    return HttpResponse.json(db.schedules.filter((s) => (!q.get('branch_id') || s.branchId === Number(q.get('branch_id'))) && (!q.get('from') || s.workDate >= q.get('from')!) && (!q.get('to') || s.workDate <= q.get('to')!)).map(toView));
+    return HttpResponse.json(db.schedules.filter((s) => (!q.get('branch_id') || s.branchId === Number(q.get('branch_id'))) && (!q.get('staff_id') || s.staffId === Number(q.get('staff_id'))) && (!q.get('from') || s.workDate >= q.get('from')!) && (!q.get('to') || s.workDate <= q.get('to')!)).map(toView));
   })),
   http.post(url('/schedules'), guarded(async ({ request }) => {
     requireManager(request); const body = await readJson<{ staff_id: number; shift_id: number; work_date: string }>(request);

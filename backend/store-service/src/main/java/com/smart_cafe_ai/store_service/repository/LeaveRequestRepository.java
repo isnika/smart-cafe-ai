@@ -12,6 +12,20 @@ import java.util.List;
 
 @Repository
 public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
+    @Query("SELECT l.staff.id FROM LeaveRequest l WHERE l.id = :id")
+    java.util.Optional<Long> findStaffIdById(@Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM LeaveRequest l WHERE l.id = :id")
+    java.util.Optional<LeaveRequest> lockById(@Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM LeaveRequest l WHERE l.staff.id = :staffId AND l.status = com.smart_cafe_ai.store_service.enums.LeaveStatus.Approved AND l.startDate <= :date AND l.endDate >= :date")
+    List<LeaveRequest> findApprovedLeaveOn(@Param("staffId") Long staffId, @Param("date") LocalDate date);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM LeaveRequest l WHERE l.staff.id = :staffId AND l.status IN (com.smart_cafe_ai.store_service.enums.LeaveStatus.Pending, com.smart_cafe_ai.store_service.enums.LeaveStatus.Approved) AND l.startDate <= :endDate AND l.endDate >= :startDate")
+    List<LeaveRequest> lockOverlappingLeave(@Param("staffId") Long staffId, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
     List<LeaveRequest> findAllByStaffId(Long staffId);
     List<LeaveRequest> findAllByStaffIdAndStatus(Long staffId, LeaveStatus status);
 

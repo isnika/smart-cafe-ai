@@ -35,6 +35,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final StaffProfileRepository staffProfileRepository;
     private final ShiftRepository shiftRepository;
     private final TimekeepingRepository timekeepingRepository;
+    private final com.smart_cafe_ai.store_service.repository.LeaveRequestRepository leaveRequestRepository;
     private final com.smart_cafe_ai.store_service.security.BranchScope branchScope;
 
     @Override
@@ -100,6 +101,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         }
 
         checkFuture(shift, request.getWorkDate());
+        checkApprovedLeave(staff.getId(), request.getWorkDate());
         checkOverlap(staff.getId(), shift, request.getWorkDate(), null);
 
         Schedule schedule = Schedule.builder()
@@ -157,6 +159,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         }
 
         checkFuture(shift, request.getWorkDate());
+        checkApprovedLeave(schedule.getStaff().getId(), request.getWorkDate());
         checkOverlap(schedule.getStaff().getId(), shift, request.getWorkDate(), id);
 
         if (!schedule.getShift().getId().equals(shift.getId()) || !schedule.getWorkDate().equals(request.getWorkDate())) {
@@ -217,6 +220,10 @@ public class ScheduleServiceImpl implements ScheduleService {
     private void checkFuture(Shift shift, LocalDate date) {
         if (!start(shift, date).isAfter(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
             throw new BusinessException("SCHEDULE_STARTED", "Ca đã bắt đầu");
+    }
+    private void checkApprovedLeave(Long staffId, LocalDate date) {
+        if (!leaveRequestRepository.findApprovedLeaveOn(staffId, date).isEmpty())
+            throw new BusinessException("APPROVED_LEAVE", "Nhân viên đã được duyệt nghỉ vào ngày này");
     }
     private void checkEditable(Schedule schedule) {
         if (schedule.getStatus() != ScheduleStatus.Scheduled || timekeepingRepository.findByScheduleId(schedule.getId()).isPresent())

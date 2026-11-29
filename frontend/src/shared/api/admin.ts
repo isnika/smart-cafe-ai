@@ -22,7 +22,7 @@ export interface StaffProfileInput { userId: string; branchId: number; employeeC
 export interface AdminStaffProfile {
   id: number; userId: string; branchId: number; branchName?: string | null; employeeCode: string;
   jobTitle: string; employmentType: string; hireDate: string; terminationDate?: string | null; status: string;
-  userInfo?: { fullName?: string | null; email?: string | null; phone?: string | null } | null;
+  userInfo?: { fullName?: string | null; email?: string | null; phone?: string | null; roleName?: string | null } | null;
 }
 export interface StaffBranchHistory { id: number; staff?: { id: number } | null; staffId?: number; fromBranch?: { id: number; name?: string | null } | null; fromBranchId?: number | null; toBranch: { id: number; name?: string | null }; toBranchId?: number; effectiveDate: string; changedBy?: string | null; note?: string | null; createdAt: string }
 export interface AdminProduct {

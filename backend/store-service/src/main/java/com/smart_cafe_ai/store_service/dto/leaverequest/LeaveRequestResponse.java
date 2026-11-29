@@ -46,6 +46,12 @@ public class LeaveRequestResponse {
     @JsonProperty("reviewed_at")
     private LocalDateTime reviewedAt;
 
+    @JsonProperty("decision_note")
+    private String decisionNote;
+
+    @JsonProperty("affected_schedules")
+    private java.util.List<com.smart_cafe_ai.store_service.dto.schedule.ScheduleResponse> affectedSchedules;
+
     @JsonProperty("created_at")
     private LocalDateTime createdAt;
 
@@ -68,6 +74,7 @@ public class LeaveRequestResponse {
                 .status(lr.getStatus())
                 .approverStaffId(lr.getApproverStaff() != null ? lr.getApproverStaff().getId() : null)
                 .reviewedAt(lr.getReviewedAt())
+                .decisionNote(lr.getDecisionNote())
                 .createdAt(lr.getCreatedAt())
                 .updatedAt(lr.getUpdatedAt())
                 .staff(staffRes)
