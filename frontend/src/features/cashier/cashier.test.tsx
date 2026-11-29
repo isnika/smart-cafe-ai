@@ -123,6 +123,20 @@ describe('/staff — Dashboard', () => {
 });
 
 describe('Tab Thu ngân', () => {
+  it('mở ca mới khi chưa có ca hoạt động và đóng ca sau khi kiểm đếm', async () => {
+    await cashierShiftApi.closeCashierShift(1, { closingCash: 300_000 });
+    renderApp('/staff?tab=cashier');
+
+    expect(await screen.findByText('Chưa có ca thu ngân đang mở. Mở ca trước khi thu tiền tại quầy.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Tiền mặt đầu ca'), { target: { value: '150000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mở ca thu ngân' }));
+    expect(await screen.findByText(/Ca #2 đang mở/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Tiền mặt kiểm đếm cuối ca'), { target: { value: '160000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng ca' }));
+    expect(await screen.findByText('Chưa có ca thu ngân đang mở. Mở ca trước khi thu tiền tại quầy.')).toBeTruthy();
+  });
+
   it('phân biệt đơn chờ thu tại quầy và đơn đã trả online, đúng theo dữ liệu', async () => {
     renderApp('/staff?tab=cashier');
     const wait = await screen.findByRole('region', { name: 'Chờ thu tại quầy' });
