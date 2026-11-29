@@ -15,6 +15,7 @@ import {
   Users,
   CalendarDays,
   Tags,
+  ChefHat,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
@@ -44,6 +45,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/manager/orders", label: "Đơn hàng", icon: ClipboardList },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/manager/recipes", label: "Công thức", icon: ChefHat },
     { to: "/manager/forecast", label: "Dự báo AI", icon: Sparkles },
     { to: "/manager/leave-requests", label: "Duyệt nghỉ phép", icon: CalendarDays },
     { to: "/manager/schedules", label: "Ca làm việc", icon: CalendarDays },
@@ -58,6 +60,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin/categories", label: "Danh mục", icon: Tags },
     { to: "/admin/menus", label: "Thực đơn chi nhánh", icon: ClipboardList },
     { to: "/admin/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/admin/recipes", label: "Công thức", icon: ChefHat },
     { to: "/admin/users", label: "Tài khoản & Quyền", icon: Users },
     { to: "/admin/schedules", label: "Ca làm việc", icon: CalendarDays },
   ],

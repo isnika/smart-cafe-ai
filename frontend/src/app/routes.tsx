@@ -42,6 +42,7 @@ export const PATHS = {
   managerReviews: "/manager/reviews",
   managerInventory: "/manager/inventory",
   managerIngredients: "/manager/ingredients",
+  managerRecipes: "/manager/recipes",
   managerForecast: "/manager/forecast",
   managerLeave: "/manager/leave-requests",
   managerSchedules: "/manager/schedules",
@@ -58,6 +59,7 @@ export const PATHS = {
   adminCategories: "/admin/categories",
   adminMenus: "/admin/menus",
   adminIngredients: "/admin/ingredients",
+  adminRecipes: "/admin/recipes",
   adminSchedules: "/admin/schedules",
 } as const;
 
@@ -90,8 +92,8 @@ export function homeAfterLogin(roleName: RoleName, requestedPath?: string | null
   const allowed: Record<RoleName, readonly string[]> = {
     Customer: [PATHS.home, PATHS.menu, PATHS.cart, PATHS.checkout, PATHS.orders, PATHS.profile, PATHS.notifications],
     Staff: [PATHS.staff, PATHS.staffQueue, PATHS.staffCheckin, PATHS.staffTables, '/staff/orders/'],
-    Manager: [PATHS.manager, PATHS.managerOrders, PATHS.managerInventory, PATHS.managerIngredients, PATHS.managerForecast, PATHS.managerSchedules],
-    Admin: [PATHS.admin, PATHS.adminRevenue, PATHS.adminOrders, PATHS.adminBranches, PATHS.adminTables, PATHS.adminUsers, PATHS.adminProducts, PATHS.adminCategories, PATHS.adminMenus, PATHS.adminIngredients, PATHS.adminSchedules],
+    Manager: [PATHS.manager, PATHS.managerOrders, PATHS.managerInventory, PATHS.managerIngredients, PATHS.managerRecipes, PATHS.managerForecast, PATHS.managerSchedules],
+    Admin: [PATHS.admin, PATHS.adminRevenue, PATHS.adminOrders, PATHS.adminBranches, PATHS.adminTables, PATHS.adminUsers, PATHS.adminProducts, PATHS.adminCategories, PATHS.adminMenus, PATHS.adminIngredients, PATHS.adminRecipes, PATHS.adminSchedules],
   };
   const canOpen = allowed[roleName].some((path) =>
     path.endsWith('/') ? requestedPath.startsWith(path) : requestedPath === path || requestedPath.startsWith(`${path}/`),

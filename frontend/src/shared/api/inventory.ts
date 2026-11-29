@@ -93,3 +93,62 @@ export const adjustInventory = (input: AdjustInventoryInput) => http.post<Invent
 export const listPurchaseOrders = (branchId: number, status?: PurchaseOrderStatus) =>
   http.get<PurchaseOrder[]>(`${P}/purchase-orders`, { query: { branchId, status } });
 export const getPurchaseOrder = (id: number) => http.get<PurchaseOrderDetail>(`${P}/purchase-orders/${id}`);
+
+export interface RecipeItem {
+  id?: number;
+  recipeId?: number;
+  ingredientId: number;
+  ingredientName?: string;
+  unit?: string;
+  quantityRequired: number;
+  averageCost?: number;
+  lineCost?: number;
+}
+
+export interface RecipeResponse {
+  variantId: number;
+  items: RecipeItem[];
+  costPrice?: number;
+}
+
+export interface RecipeSummaryResponse {
+  variantId: number;
+  ingredientCount: number;
+  costPrice?: number;
+}
+
+export interface RecipeItemInput {
+  ingredientId: number;
+  quantityRequired: number;
+}
+
+export interface RecipeRequest {
+  items: RecipeItemInput[];
+}
+
+export const getRecipeByVariant = (variantId: number, branchId?: number) =>
+  http.get<RecipeResponse>(`${P}/recipes/variants/${variantId}`, {
+    query: branchId ? { branch_id: branchId } : undefined,
+  });
+
+export const setRecipeForVariant = (variantId: number, input: RecipeRequest) =>
+  http.put<RecipeResponse>(`${P}/recipes/variants/${variantId}`, input);
+
+export const addRecipeItem = (variantId: number, item: RecipeItemInput) =>
+  http.post<RecipeItem>(`${P}/recipes/variants/${variantId}/items`, item);
+
+export const updateRecipeItem = (id: number, item: RecipeItemInput) =>
+  http.put<RecipeItem>(`${P}/recipes/${id}`, item);
+
+export const deleteRecipeItem = (id: number) =>
+  http.delete(`${P}/recipes/${id}`);
+
+export const listRecipeSummaries = (params?: { branchId?: number; variantId?: number; page?: number; size?: number }) =>
+  http.get<RecipeSummaryResponse[]>(`${P}/recipes`, {
+    query: {
+      branch_id: params?.branchId,
+      variant_id: params?.variantId,
+      page: params?.page ?? 0,
+      size: params?.size ?? 100,
+    },
+  });
