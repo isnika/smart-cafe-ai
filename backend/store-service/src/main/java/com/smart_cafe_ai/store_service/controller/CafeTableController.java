@@ -27,7 +27,7 @@ public class CafeTableController {
      * Danh sách bàn theo chi nhánh. (Staff/Manager/Admin)
      */
     @GetMapping({"/branches/{branchId}/tables", "/api/v1/branches/{branchId}/tables"})
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<List<CafeTableResponse>>> getTablesByBranch(
             @PathVariable Integer branchId,
             @RequestParam(value = "is_active", required = false) Boolean isActive
@@ -55,7 +55,7 @@ public class CafeTableController {
      * Chi tiết bàn. (Staff/Manager/Admin)
      */
     @GetMapping({"/tables/{id}", "/api/v1/tables/{id}"})
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<CafeTableResponse>> getTableById(@PathVariable Integer id) {
         CafeTableResponse table = cafeTableService.getTableById(id);
         return ResponseEntity.ok(ApiResponse.success(table));

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
@@ -11,6 +11,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuthBranchId } from "@/features/auth/branch-context";
+import { useInventoryStock } from "@/features/manager-inventory/hooks/useInventory";
+import { formatQty } from "@/features/manager-inventory/model";
 import { Badge, Button, Card, Input, Modal, Skeleton } from "@/shared/ui";
 import {
   createIngredient,
@@ -38,6 +41,18 @@ export default function IngredientsPage() {
   const [editingItem, setEditingItem] = useState<Ingredient | null | undefined>(undefined);
 
   const qc = useQueryClient();
+  const branchId = useAuthBranchId();
+  const stockQuery = useInventoryStock(branchId);
+
+  const stockMap = useMemo(() => {
+    const map = new Map<number, { quantityInStock: number; available: number; reorderLevel: number }>();
+    if (stockQuery.data) {
+      for (const item of stockQuery.data) {
+        map.set(item.ingredientId, item);
+      }
+    }
+    return map;
+  }, [stockQuery.data]);
 
   const isActiveParam =
     statusFilter === "active" ? true : statusFilter === "inactive" ? false : undefined;
@@ -59,6 +74,7 @@ export default function IngredientsPage() {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: keys.ingredients });
     void qc.invalidateQueries({ queryKey: ["inventory", "stock"] });
+    void qc.invalidateQueries({ queryKey: ["manager", "inventory"] });
   };
 
   const saveMutation = useMutation({
@@ -197,6 +213,7 @@ export default function IngredientsPage() {
                   <th className="px-5 py-3.5 font-semibold">Mã</th>
                   <th className="px-5 py-3.5 font-semibold">Tên nguyên liệu</th>
                   <th className="px-5 py-3.5 font-semibold">Đơn vị cơ sở</th>
+                  <th className="px-5 py-3.5 font-semibold">Số lượng tồn kho</th>
                   <th className="px-5 py-3.5 font-semibold">Chi phí trung bình</th>
                   <th className="px-5 py-3.5 font-semibold">Trạng thái</th>
                   <th className="px-5 py-3.5 font-semibold text-right">Thao tác</th>
@@ -215,6 +232,40 @@ export default function IngredientsPage() {
                       <span className="inline-block rounded bg-gray-100 px-2 py-0.5 font-medium text-gray-700">
                         {ing.unit}
                       </span>
+                    </td>
+                    <td className="px-5 py-4">
+                      {(() => {
+                        const stockItem = stockMap.get(ing.id);
+                        if (!stockItem) {
+                          return (
+                            <span className="text-gray-400" title="Chưa có dữ liệu tồn kho tại chi nhánh">
+                              —
+                            </span>
+                          );
+                        }
+                        const isOut = stockItem.available <= 0;
+                        const isLow = !isOut && stockItem.available <= stockItem.reorderLevel;
+                        return (
+                          <div>
+                            <span
+                              className={`font-semibold tabular-nums ${
+                                isOut
+                                  ? "text-error-strong"
+                                  : isLow
+                                    ? "text-warning-strong"
+                                    : "text-gray-900"
+                              }`}
+                            >
+                              {formatQty(stockItem.quantityInStock)} {ing.unit}
+                            </span>
+                            {stockItem.available !== stockItem.quantityInStock && (
+                              <span className="block text-[11px] text-gray-500">
+                                (Khả dụng: {formatQty(stockItem.available)})
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-5 py-4 text-gray-700">
                       {ing.averageCost != null

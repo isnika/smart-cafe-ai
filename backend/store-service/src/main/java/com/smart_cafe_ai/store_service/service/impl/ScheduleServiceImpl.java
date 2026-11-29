@@ -16,6 +16,7 @@ import com.smart_cafe_ai.store_service.repository.StaffProfileRepository;
 import com.smart_cafe_ai.store_service.repository.TimekeepingRepository;
 import com.smart_cafe_ai.store_service.service.ScheduleService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ScheduleServiceImpl implements ScheduleService {
 
     private final ScheduleRepository scheduleRepository;
@@ -68,10 +70,12 @@ public class ScheduleServiceImpl implements ScheduleService {
     @Override
     @Transactional
     public ScheduleResponse confirmSchedule(Long id, String userId) {
+        log.info("confirmSchedule id={}, userId={}", id, userId);
         StaffProfile owner = staffProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("No staff profile"));
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("No staff profile for userId=" + userId));
         Long staffId = scheduleRepository.findStaffIdByScheduleId(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Lịch làm việc", id));
+        log.info("confirmSchedule found owner.id={}, schedule.staffId={}", owner.getId(), staffId);
         if (!staffId.equals(owner.getId())) throw new org.springframework.security.access.AccessDeniedException("Not the schedule owner");
         Schedule schedule = lockSchedule(id, staffId);
         checkEditable(schedule);

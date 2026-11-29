@@ -26,7 +26,7 @@ public class ShiftController {
      * Danh sách định nghĩa ca của chi nhánh. (Staff, Manager, Admin)
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<List<ShiftResponse>>> getShifts(
             @RequestParam(value = "branch_id", required = false) Integer branchId,
             @RequestParam(value = "is_active", required = false) Boolean isActive
@@ -40,7 +40,7 @@ public class ShiftController {
      * Chi tiết ca làm việc. (Staff, Manager, Admin)
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<ShiftResponse>> getShiftById(@PathVariable Integer id) {
         ShiftResponse shift = shiftService.getShiftById(id);
         return ResponseEntity.ok(ApiResponse.success(shift));
