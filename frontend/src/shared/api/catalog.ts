@@ -86,9 +86,9 @@ export const listProducts = async (params: ListProductsParams, signal?: AbortSig
   return all;
 };
 
-export const getProduct = async (id: number, branchId: number) =>
+export const getProduct = async (id: number, branchId: number, signal?: AbortSignal) =>
   normalizeMoney(
-    await http.get<ProductDetail>(`${P}/products/${id}`, { query: { branch_id: branchId }, auth: false }),
+    await http.get<ProductDetail>(`${P}/products/${id}`, { query: { branch_id: branchId }, auth: false, signal }),
   );
 
 /** Staff bật/tắt "hết hàng" theo chi nhánh. Không có row = còn hàng. */

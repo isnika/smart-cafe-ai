@@ -42,6 +42,7 @@ import { StaffLeavePage, ManagerLeavePage } from "@/features/workforce/LeavePage
 import { ScheduleManagementPage } from "@/features/workforce/ScheduleManagementPage";
 import OrderManagementPage from "@/features/orders/pages/OrderManagementPage";
 import IngredientsPage from "@/features/manager-inventory/pages/IngredientsPage";
+import ManagerRecipesPage from "@/features/manager-recipes/pages/ManagerRecipesPage";
 
 // Trang xem design system: chỉ tồn tại khi chạy dev
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -143,6 +144,7 @@ export const routes: RouteObject[] = [
           { path: PATHS.managerReviews, element: <ReviewModerationPage /> },
           { path: PATHS.managerInventory, element: <InventoryPage /> },
           { path: PATHS.managerIngredients, element: <IngredientsPage /> },
+          { path: PATHS.managerRecipes, element: <ManagerRecipesPage /> },
           { path: PATHS.managerForecast, element: <ManagerForecastPage /> },
           { path: PATHS.managerLeave, element: <ManagerLeavePage /> },
           { path: PATHS.managerSchedules, element: <ScheduleManagementPage /> },
