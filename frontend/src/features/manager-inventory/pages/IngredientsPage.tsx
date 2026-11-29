@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
@@ -11,6 +11,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuthBranchId } from "@/features/auth/branch-context";
+import { useInventoryStock } from "@/features/manager-inventory/hooks/useInventory";
+import { formatQty } from "@/features/manager-inventory/model";
+import { listBranches } from "@/shared/api/store";
 import { Badge, Button, Card, Input, Modal, Skeleton } from "@/shared/ui";
 import {
   createIngredient,
@@ -38,6 +42,42 @@ export default function IngredientsPage() {
   const [editingItem, setEditingItem] = useState<Ingredient | null | undefined>(undefined);
 
   const qc = useQueryClient();
+  const authBranchId = useAuthBranchId();
+  const [selectedBranchId, setSelectedBranchId] = useState<number>(() => authBranchId ?? 1);
+
+  useEffect(() => {
+    if (authBranchId != null) {
+      setSelectedBranchId(authBranchId);
+    }
+  }, [authBranchId]);
+
+  const branchesQuery = useQuery({
+    queryKey: ["branches", "active"],
+    queryFn: () => listBranches({ status: "Active" }),
+  });
+
+  const stockQuery = useInventoryStock(selectedBranchId);
+
+  const stockMap = useMemo(() => {
+    const map = new Map<number, { quantityInStock: number; available: number; reorderLevel: number }>();
+    if (stockQuery.data) {
+      for (const item of stockQuery.data) {
+        const raw = item as unknown as Record<string, unknown>;
+        const ingId = raw.ingredientId ?? raw.ingredient_id;
+        const inStock = Number(raw.quantityInStock ?? raw.quantity_in_stock ?? 0);
+        const avail = Number(raw.available ?? raw.available_quantity ?? inStock);
+        const reorder = Number(raw.reorderLevel ?? raw.reorder_level ?? 0);
+        if (ingId != null) {
+          map.set(Number(ingId), {
+            quantityInStock: inStock,
+            available: avail,
+            reorderLevel: reorder,
+          });
+        }
+      }
+    }
+    return map;
+  }, [stockQuery.data]);
 
   const isActiveParam =
     statusFilter === "active" ? true : statusFilter === "inactive" ? false : undefined;
@@ -59,6 +99,7 @@ export default function IngredientsPage() {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: keys.ingredients });
     void qc.invalidateQueries({ queryKey: ["inventory", "stock"] });
+    void qc.invalidateQueries({ queryKey: ["manager", "inventory"] });
   };
 
   const saveMutation = useMutation({
@@ -149,11 +190,36 @@ export default function IngredientsPage() {
           <option value="active">Đang sử dụng</option>
           <option value="inactive">Ngừng sử dụng</option>
         </select>
+        <div className="flex items-center gap-2">
+          <label htmlFor="branch-select" className="text-xs font-semibold text-gray-500 whitespace-nowrap">
+            Chi nhánh:
+          </label>
+          <select
+            id="branch-select"
+            aria-label="Xem tồn kho theo chi nhánh"
+            value={selectedBranchId}
+            onChange={(e) => setSelectedBranchId(Number(e.target.value))}
+            className="h-10 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-gray-800"
+          >
+            {branchesQuery.data && branchesQuery.data.length > 0 ? (
+              branchesQuery.data.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.code})
+                </option>
+              ))
+            ) : (
+              <option value={1}>Smart Café - Flagship Nguyễn Huệ (BR_Q1)</option>
+            )}
+          </select>
+        </div>
         <Button
           variant="outline"
           leftIcon={<RefreshCw className="size-4" />}
-          loading={ingredientsQuery.isFetching}
-          onClick={() => void ingredientsQuery.refetch()}
+          loading={ingredientsQuery.isFetching || stockQuery.isFetching}
+          onClick={() => {
+            void ingredientsQuery.refetch();
+            void stockQuery.refetch();
+          }}
         >
           Làm mới
         </Button>
@@ -197,6 +263,9 @@ export default function IngredientsPage() {
                   <th className="px-5 py-3.5 font-semibold">Mã</th>
                   <th className="px-5 py-3.5 font-semibold">Tên nguyên liệu</th>
                   <th className="px-5 py-3.5 font-semibold">Đơn vị cơ sở</th>
+                  <th className="px-5 py-3.5 font-semibold">
+                    Số lượng tồn kho
+                  </th>
                   <th className="px-5 py-3.5 font-semibold">Chi phí trung bình</th>
                   <th className="px-5 py-3.5 font-semibold">Trạng thái</th>
                   <th className="px-5 py-3.5 font-semibold text-right">Thao tác</th>
@@ -215,6 +284,42 @@ export default function IngredientsPage() {
                       <span className="inline-block rounded bg-gray-100 px-2 py-0.5 font-medium text-gray-700">
                         {ing.unit}
                       </span>
+                    </td>
+                    <td className="px-5 py-4">
+                      {stockQuery.isPending ? (
+                        <span className="text-xs text-gray-400">Đang tải...</span>
+                      ) : (() => {
+                        const stockItem = stockMap.get(ing.id);
+                        if (!stockItem) {
+                          return (
+                            <span className="text-gray-400" title="Chưa có dữ liệu tồn kho tại chi nhánh này">
+                              0 {ing.unit}
+                            </span>
+                          );
+                        }
+                        const isOut = stockItem.available <= 0;
+                        const isLow = !isOut && stockItem.available <= stockItem.reorderLevel;
+                        return (
+                          <div>
+                            <span
+                              className={`font-semibold tabular-nums ${
+                                isOut
+                                  ? "text-error-strong"
+                                  : isLow
+                                    ? "text-warning-strong"
+                                    : "text-gray-900"
+                              }`}
+                            >
+                              {formatQty(stockItem.quantityInStock)} {ing.unit}
+                            </span>
+                            {stockItem.available !== stockItem.quantityInStock && (
+                              <span className="block text-[11px] text-gray-500">
+                                (Khả dụng: {formatQty(stockItem.available)})
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-5 py-4 text-gray-700">
                       {ing.averageCost != null

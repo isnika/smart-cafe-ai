@@ -29,7 +29,7 @@ public class TimekeepingController {
      * Check-in vào schedule của chính mình. (Staff/Manager)
      */
     @PostMapping("/check-in")
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER')")
     public ResponseEntity<ApiResponse<TimekeepingResponse>> checkIn(
             @Valid @RequestBody TimekeepingCheckInRequest request,
             Authentication authentication
@@ -44,7 +44,7 @@ public class TimekeepingController {
      * Check-out khỏi schedule của mình. (Staff/Manager)
      */
     @PostMapping("/check-out")
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER')")
     public ResponseEntity<ApiResponse<TimekeepingResponse>> checkOut(
             @Valid @RequestBody TimekeepingCheckOutRequest request,
             Authentication authentication
@@ -59,7 +59,7 @@ public class TimekeepingController {
      * Lịch sử chấm công của tôi. (Staff/Manager)
      */
     @GetMapping("/me")
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER')")
     public ResponseEntity<ApiResponse<List<TimekeepingResponse>>> getMyTimekeeping(
             Authentication authentication,
             @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

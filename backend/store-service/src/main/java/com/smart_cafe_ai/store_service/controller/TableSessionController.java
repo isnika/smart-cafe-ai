@@ -74,7 +74,7 @@ public class TableSessionController {
      * Nhân viên xem các phiên bàn theo chi nhánh. (Staff/Manager/Admin)
      */
     @GetMapping({"/table-sessions", "/api/v1/table-sessions"})
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<List<TableSessionResponse>>> getSessionsByBranch(
             @RequestParam("branch_id") Integer branchId,
             @RequestParam(value = "status", required = false) List<TableSessionStatus> statuses
@@ -88,7 +88,7 @@ public class TableSessionController {
      * Đóng / Hủy / Đổi trạng thái phiên làm việc. (Staff/Manager/Admin)
      */
     @PatchMapping({"/table-sessions/{id}/status", "/api/v1/table-sessions/{id}/status"})
-    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'BARISTA', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<TableSessionResponse>> updateSessionStatus(
             @PathVariable Long id,
             @RequestBody TableSessionStatusRequest request

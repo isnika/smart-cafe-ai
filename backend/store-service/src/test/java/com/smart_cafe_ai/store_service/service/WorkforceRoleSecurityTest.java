@@ -2,6 +2,7 @@ package com.smart_cafe_ai.store_service.service;
 
 import com.smart_cafe_ai.store_service.controller.LeaveRequestController;
 import com.smart_cafe_ai.store_service.controller.ScheduleController;
+import com.smart_cafe_ai.store_service.controller.TimekeepingController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,12 +30,15 @@ class WorkforceRoleSecurityTest {
     static class Config {
         @Bean ScheduleService scheduleService() { return mock(ScheduleService.class); }
         @Bean LeaveRequestService leaveRequestService() { return mock(LeaveRequestService.class); }
+        @Bean TimekeepingService timekeepingService() { return mock(TimekeepingService.class); }
         @Bean ScheduleController scheduleController(ScheduleService service) { return new ScheduleController(service); }
         @Bean LeaveRequestController leaveRequestController(LeaveRequestService service) { return new LeaveRequestController(service); }
+        @Bean TimekeepingController timekeepingController(TimekeepingService service) { return new TimekeepingController(service); }
     }
 
     @Autowired ScheduleController schedules;
     @Autowired LeaveRequestController leave;
+    @Autowired TimekeepingController timekeeping;
 
     private Authentication authenticate(String role) {
         Authentication authentication = new UsernamePasswordAuthenticationToken("employee", "token",
@@ -54,7 +58,9 @@ class WorkforceRoleSecurityTest {
         assertDoesNotThrow(() -> leave.getMyLeaveRequests(auth, null));
         assertDoesNotThrow(() -> leave.createLeaveRequest(null, auth));
         assertDoesNotThrow(() -> leave.cancelLeaveRequest(1L, auth));
+        assertDoesNotThrow(() -> timekeeping.getMyTimekeeping(auth, null, null));
         assertThrows(AccessDeniedException.class, () -> schedules.getSchedules(null, null, null, null, null, null));
+        assertThrows(AccessDeniedException.class, () -> timekeeping.getTimekeeping(null, null, null, null));
     }
 
     @ParameterizedTest
