@@ -29,6 +29,8 @@ import { Badge, Button, Card, Input, Modal } from "@/shared/ui";
 import * as api from "@/shared/api/admin";
 import * as catalogApi from "@/shared/api/catalog";
 import { isApiError } from "@/shared/api/http";
+import { validateEmail, validatePhone } from "@/features/auth/validators";
+import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 import { AdminRevenueSection } from "../components/AdminRevenueSection";
 import { AdminProductDetail } from "../components/AdminProductDetail";
 import { ProductConfigurationFields } from "../components/ProductConfigurationFields";
@@ -1985,6 +1987,40 @@ function UserForm({
   const qc = useQueryClient();
   const branches = useAdminBranches();
   const [failure, setFailure] = useState<FormFailure>({ fields: {} });
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [fieldEdited, setFieldEdited] = useState<Record<string, boolean>>({});
+  const [fieldBlurred, setFieldBlurred] = useState<Record<string, boolean>>({});
+  const fullNameFormatError = useFieldErrorOnBlur(
+    fullName,
+    (value) => value.trim() ? undefined : "Vui lòng nhập họ và tên.",
+    { touched: !!fieldEdited.fullName, blurred: !!fieldBlurred.fullName },
+  );
+  const emailFormatError = useFieldErrorOnBlur(email, validateEmail, { touched: !!fieldEdited.email, blurred: !!fieldBlurred.email });
+  const phoneFormatError = useFieldErrorOnBlur(phone, validatePhone, { touched: !!fieldEdited.phone, blurred: !!fieldBlurred.phone });
+  const passwordFormatError = useFieldErrorOnBlur(
+    password,
+    (value) => value.length < 8 ? "Mật khẩu cần ít nhất 8 ký tự." : undefined,
+    { touched: !!fieldEdited.password, blurred: !!fieldBlurred.password },
+  );
+  const markFieldEdited = (field: string) => {
+    setFieldEdited((current) => ({ ...current, [field]: true }));
+    setFieldBlurred((current) => ({ ...current, [field]: false }));
+  };
+  const markFieldBlurred = (field: string) => {
+    setFieldEdited((current) => ({ ...current, [field]: true }));
+    setFieldBlurred((current) => ({ ...current, [field]: true }));
+  };
+  const markFieldFocused = (field: string) => setFieldBlurred((current) => ({ ...current, [field]: false }));
+  const clearFieldError = (field: string) => {
+    setFailure((current) => {
+      const fields = { ...current.fields };
+      delete fields[field];
+      return { ...current, fields };
+    });
+  };
   const m = useMutation({
     mutationFn: async (input: {
       user: api.AdminUserInput;
@@ -2020,6 +2056,27 @@ function UserForm({
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         setFailure({ fields: {} });
+        const emailValue = String(f.get("email") || "");
+        const phoneValue = String(f.get("phone") || "");
+        const passwordValue = String(f.get("password") || "");
+        const fullNameValue = String(f.get("fullName") || "");
+        const emailError = validateEmail(emailValue);
+        const phoneError = phoneValue.trim() ? validatePhone(phoneValue) : undefined;
+        const passwordError = passwordValue.length < 8
+          ? "Mật khẩu cần ít nhất 8 ký tự."
+          : undefined;
+        const fullNameError = fullNameValue.trim() ? undefined : "Vui lòng nhập họ và tên.";
+        if (fullNameError || emailError || phoneError || passwordError) {
+          setFailure({
+            fields: {
+              ...(fullNameError ? { fullName: fullNameError } : {}),
+              ...(emailError ? { email: emailError } : {}),
+              ...(phoneError ? { phone: phoneError } : {}),
+              ...(passwordError ? { password: passwordError } : {}),
+            },
+          });
+          return;
+        }
         const branchId = Number(f.get("branchId")) || undefined;
         const employeeCode = String(f.get("employeeCode") || "").trim();
         const jobTitle = String(f.get("jobTitle") || "").trim();
@@ -2073,23 +2130,59 @@ function UserForm({
         name="fullName"
         label="Họ và tên"
         required
-        error={failure.fields.fullName}
+        value={fullName}
+        onFocus={() => markFieldFocused("fullName")}
+        onChange={(e) => {
+          setFullName(e.target.value);
+          markFieldEdited("fullName");
+          clearFieldError("fullName");
+        }}
+        onBlur={() => markFieldBlurred("fullName")}
+        error={fullNameFormatError ?? failure.fields.fullName}
       />
       <Input
         name="email"
         label="Email"
         type="email"
         required
-        error={failure.fields.email}
+        value={email}
+        onFocus={() => markFieldFocused("email")}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          markFieldEdited("email");
+          clearFieldError("email");
+        }}
+        onBlur={() => markFieldBlurred("email")}
+        error={emailFormatError ?? failure.fields.email}
       />
-      <Input name="phone" label="Số điện thoại" error={failure.fields.phone} />
+      <Input
+        name="phone"
+        label="Số điện thoại"
+        value={phone}
+        onFocus={() => markFieldFocused("phone")}
+        onChange={(e) => {
+          setPhone(e.target.value);
+          markFieldEdited("phone");
+          clearFieldError("phone");
+        }}
+        onBlur={() => markFieldBlurred("phone")}
+        error={phoneFormatError ?? failure.fields.phone}
+      />
       <Input
         name="password"
         label="Mật khẩu khởi tạo"
         type="password"
         minLength={8}
         required
-        error={failure.fields.password}
+        value={password}
+        onFocus={() => markFieldFocused("password")}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          markFieldEdited("password");
+          clearFieldError("password");
+        }}
+        onBlur={() => markFieldBlurred("password")}
+        error={passwordFormatError ?? failure.fields.password}
       />
       <label className="block text-sm font-medium">
         Vai trò

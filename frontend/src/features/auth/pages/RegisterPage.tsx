@@ -15,6 +15,7 @@ import {
 } from "../components/AuthShell";
 import { FormAlert } from "../components/FormAlert";
 import { PasswordInput } from "../components/PasswordInput";
+import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 import {
   PASSWORD_MIN,
   hasErrors,
@@ -46,28 +47,39 @@ export default function RegisterPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
+  const [blurred, setBlurred] = useState<Partial<Record<Field, boolean>>>({});
+  const fieldErrors = {
+    fullName: useFieldErrorOnBlur(values.fullName, validateFullName, { touched: !!touched.fullName, blurred: !!blurred.fullName }),
+    email: useFieldErrorOnBlur(values.email, validateEmail, { touched: !!touched.email, blurred: !!blurred.email }),
+    phone: useFieldErrorOnBlur(values.phone, validatePhone, { touched: !!touched.phone, blurred: !!blurred.phone }),
+    password: useFieldErrorOnBlur(values.password, validateNewPassword, { touched: !!touched.password, blurred: !!blurred.password }),
+    confirm: useFieldErrorOnBlur(
+      values.confirm,
+      (value) => validateConfirm(values.password, value),
+      { context: values.password, touched: !!touched.confirm, blurred: !!blurred.confirm },
+    ),
+  };
 
   if (status === "authenticated" && roleName)
     return <Navigate to={roleHome[roleName]} replace />;
 
   const bind = (key: keyof typeof values) => ({
     value: values[key],
-    error: errors[key],
+    error: fieldErrors[key] ?? errors[key],
     onChange: (e: { target: { value: string } }) => {
       const value = e.target.value;
       setValues((p) => ({ ...p, [key]: value }));
-      if (key === "email" || key === "phone") {
-        const validate = key === "email" ? validateEmail : validatePhone;
-        setErrors((p) => ({ ...p, [key]: validate(value) }));
-      } else if (errors[key]) {
+      setTouched((p) => ({ ...p, [key]: true }));
+      setBlurred((p) => ({ ...p, [key]: false }));
+      if (errors[key]) {
         setErrors((p) => ({ ...p, [key]: undefined }));
       }
     },
+    onFocus: () => setBlurred((p) => ({ ...p, [key]: false })),
     onBlur: () => {
-      if (key === "email" || key === "phone") {
-        const validate = key === "email" ? validateEmail : validatePhone;
-        setErrors((p) => ({ ...p, [key]: validate(values[key]) }));
-      }
+      setTouched((p) => ({ ...p, [key]: true }));
+      setBlurred((p) => ({ ...p, [key]: true }));
     },
   });
 

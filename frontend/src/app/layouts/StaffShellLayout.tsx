@@ -22,6 +22,7 @@ import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
+import { accountRoleLabelFromRaw } from "@/shared/lib/role-label";
 
 interface NavItem {
   to: string;
@@ -113,12 +114,13 @@ function NavItems({
 export function StaffShellLayout() {
   const user = useAuthStore((s) => s.user);
   const roleName = useAuthStore((s) => s.roleName);
+  const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const activeOrders = useActiveOrderCount(roleName === "Staff");
 
   if (!user || !roleName || roleName === "Customer") return null;
-  const accountRoleLabel = roleLabel[roleName];
+  const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
   const items = navByRole[roleName].map((i) =>
     i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
   );
