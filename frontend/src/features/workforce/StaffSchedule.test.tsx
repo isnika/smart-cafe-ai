@@ -33,4 +33,34 @@ describe('Personal schedules', () => {
     expect(screen.getByText('Gửi yêu cầu nghỉ phép')).toBeTruthy();
     expect(await screen.findByText('Chưa có yêu cầu nghỉ phép nào.')).toBeTruthy();
   });
+
+  it('filters the weekly schedule by day and restores the full week', async () => {
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const dateAt = (offset: number) => {
+      const date = new Date(monday);
+      date.setDate(date.getDate() + offset);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+    const first = dateAt(0), second = dateAt(1), empty = dateAt(2);
+    const format = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('vi-VN');
+    const makeSchedule = (id: number, date: string, name: string) => ({ id, workDate: date, branchId: 1, shiftId: id, status: 'Scheduled', confirmationStatus: 'PENDING', shift: { name, startTime: '08:00:00', endTime: '12:00:00' } });
+    vi.spyOn(http, 'get').mockImplementation(async (path) => path === '/schedules/me' ? [makeSchedule(1, first, 'Ca một'), makeSchedule(2, second, 'Ca hai')] as never : [] as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={client}><StaffLeavePage /></QueryClientProvider>);
+    await screen.findByText('Ca một');
+    fireEvent.click(screen.getByRole('button', { name: `Ngày ${format(first)}, 1 ca` }));
+    expect(screen.getByText('Ca một')).toBeTruthy();
+    expect(screen.queryByText('Ca hai')).toBeNull();
+    expect(screen.getByText(`Ca ngày ${format(first)}`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `Ngày ${format(empty)}, 0 ca` }));
+    expect(screen.getByText('Không có ca làm việc trong khoảng thời gian này.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem cả tuần' }));
+    expect(screen.getByText('Ca một')).toBeTruthy();
+    expect(screen.getByText('Ca hai')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `Ngày ${format(first)}, 1 ca` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần sau' }));
+    expect(screen.getByText('Ca trong tuần')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Xem cả tuần' })).toBeNull();
+  });
 });
