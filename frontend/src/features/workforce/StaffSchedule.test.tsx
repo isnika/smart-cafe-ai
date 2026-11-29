@@ -8,6 +8,19 @@ import { StaffLeavePage } from './LeavePages';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Personal schedules', () => {
+  it('shows affected assignments before the employee submits leave', async () => {
+    const schedule = { id: 7, staffId: 3, shiftId: 2, workDate: '2099-01-01', status: 'Scheduled', shift: { name: 'Ca sáng', startTime: '08:00:00', endTime: '12:00:00' } };
+    vi.spyOn(http, 'get').mockImplementation(async (path) => path === '/schedules/me' ? [schedule] as never : [] as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={client}><StaffLeavePage /></QueryClientProvider>);
+    await screen.findByText('Ca sáng');
+    fireEvent.click(screen.getByRole('tab', { name: 'Nghỉ phép' }));
+    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2099-01-01' } });
+    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2099-01-01' } });
+    expect(screen.getByText(/Bạn đã có ca làm việc trong thời gian này/)).toBeTruthy();
+    expect(screen.getByText(/Ca sáng/)).toBeTruthy();
+  });
+
   it('shows a future assignment and sends its confirmation', async () => {
     const schedule = { id: 7, branchId: 1, branchName: 'Central', staffId: 3, shiftId: 2, workDate: '2099-01-01', status: 'Scheduled', confirmationStatus: 'PENDING', staff: { jobTitle: 'Barista' }, shift: { name: 'Morning', startTime: '08:00:00', endTime: '12:00:00' } };
     vi.spyOn(http, 'get').mockImplementation(async (path) => path === '/schedules/me' ? [schedule] as never : [] as never);

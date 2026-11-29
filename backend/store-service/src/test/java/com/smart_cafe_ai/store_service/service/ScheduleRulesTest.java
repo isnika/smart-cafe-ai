@@ -24,8 +24,9 @@ class ScheduleRulesTest {
     StaffProfileRepository staffRepository = mock(StaffProfileRepository.class);
     ShiftRepository shifts = mock(ShiftRepository.class);
     TimekeepingRepository timekeeping = mock(TimekeepingRepository.class);
+    LeaveRequestRepository leaves = mock(LeaveRequestRepository.class);
     BranchScope scope = mock(BranchScope.class);
-    ScheduleServiceImpl service = new ScheduleServiceImpl(schedules, staffRepository, shifts, timekeeping, scope);
+    ScheduleServiceImpl service = new ScheduleServiceImpl(schedules, staffRepository, shifts, timekeeping, leaves, scope);
     Branch branch = Branch.builder().id(1).build();
     StaffProfile staff = StaffProfile.builder().id(1L).branch(branch).status(StaffStatus.Active).build();
     LocalDate date = LocalDate.now().plusDays(10);
@@ -69,6 +70,13 @@ class ScheduleRulesTest {
         staff.setStatus(StaffStatus.Inactive);
         when(shifts.findById(1)).thenReturn(Optional.of(shift("08:00:00", "12:00:00")));
         assertThrows(BusinessException.class, () -> service.createSchedule(new ScheduleRequest(1L, 1, date)));
+    }
+
+    @Test void rejectsSchedulingDuringApprovedLeave() {
+        when(shifts.findById(1)).thenReturn(Optional.of(shift("08:00:00", "12:00:00")));
+        when(leaves.findApprovedLeaveOn(1L, date)).thenReturn(List.of(LeaveRequest.builder().build()));
+        assertThrows(BusinessException.class, () -> service.createSchedule(new ScheduleRequest(1L, 1, date)));
+        verify(schedules, never()).save(any());
     }
 
     @Test void rejectsDeletingStartedSchedule() {

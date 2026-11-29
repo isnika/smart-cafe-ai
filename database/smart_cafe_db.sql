@@ -513,6 +513,7 @@ CREATE TABLE Leave_Requests (
     status ENUM('Pending', 'Approved', 'Rejected', 'Cancelled') NOT NULL DEFAULT 'Pending',
     approver_staff_id BIGINT NULL,
     reviewed_at DATETIME NULL,
+    decision_note TEXT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_leave_staff FOREIGN KEY (staff_id) REFERENCES Staff_Profiles(id) ON DELETE RESTRICT,

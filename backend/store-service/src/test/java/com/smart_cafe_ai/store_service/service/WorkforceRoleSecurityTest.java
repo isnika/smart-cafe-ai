@@ -63,4 +63,10 @@ class WorkforceRoleSecurityTest {
         Authentication auth = authenticate(role);
         assertThrows(AccessDeniedException.class, () -> schedules.confirmSchedule(1L, auth));
     }
+
+    @org.junit.jupiter.api.Test
+    void adminCannotDecideLeave() {
+        Authentication auth = authenticate("ADMIN");
+        assertThrows(AccessDeniedException.class, () -> leave.decideLeaveRequest(1L, null, auth));
+    }
 }

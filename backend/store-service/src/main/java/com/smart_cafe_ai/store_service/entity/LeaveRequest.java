@@ -66,6 +66,9 @@ public class LeaveRequest {
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
 
+    @Column(name = "decision_note", columnDefinition = "TEXT")
+    private String decisionNote;
+
     @Column(name = "created_at", updatable = false)
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

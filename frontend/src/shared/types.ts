@@ -375,10 +375,12 @@ export interface LeaveRequest {
   status: LeaveRequestStatus;
   approverStaffId?: number | null;
   reviewedAt?: IsoDateTime | null;
+  decisionNote?: string | null;
+  affectedSchedules?: (Schedule & { shift?: Shift | null })[];
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
   employeeCode?: string | null;
-  staff?: { userInfo?: { fullName?: string | null } | null } | null;
+  staff?: { jobTitle?: string | null; branchName?: string | null; userInfo?: { fullName?: string | null; roleName?: string | null } | null } | null;
 }
 
 // ── Store view models / inputs ────────────────────────────────────────

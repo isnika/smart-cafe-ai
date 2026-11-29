@@ -15,4 +15,10 @@ public class LeaveRequestDecisionRequest {
 
     @NotNull(message = "status không được để trống (Approved hoặc Rejected)")
     private LeaveStatus status;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("decision_note")
+    private String decisionNote;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("confirm_affected_shifts")
+    private boolean confirmAffectedShifts;
 }

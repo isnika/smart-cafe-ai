@@ -88,7 +88,7 @@ public class LeaveRequestController {
      * Duyệt hoặc từ chối đơn nghỉ. (Manager, Admin)
      */
     @PatchMapping("/{id}/decision")
-    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
+    @PreAuthorize("hasRole('MANAGER')")
     public ResponseEntity<ApiResponse<LeaveRequestResponse>> decideLeaveRequest(
             @PathVariable Long id,
             @Valid @RequestBody LeaveRequestDecisionRequest request,
