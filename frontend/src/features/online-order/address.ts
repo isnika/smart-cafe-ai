@@ -15,6 +15,10 @@ export function addressToDelivery(a: Address): DeliveryDetails {
     receiverName: a.receiverName,
     phone: a.phone,
     addressLine: formatDeliveryAddress(a),
+    province: a.province,
+    ward: a.ward,
+    district: a.district ?? '',
+    addressDetail: a.addressLine,
     ...(typeof a.latitude === 'number' && typeof a.longitude === 'number' ? { latitude: a.latitude, longitude: a.longitude } : {}),
   };
 }

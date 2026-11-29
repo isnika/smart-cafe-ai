@@ -29,13 +29,17 @@ afterEach(() => {
   server.resetHandlers();
 });
 beforeEach(() => {
+  server.use(
+    http.get('https://provinces.open-api.vn/api/v2/p/', () => HttpResponse.json([{ code: 79, name: 'Thành phố Hồ Chí Minh' }])),
+    http.get('https://provinces.open-api.vn/api/v2/w/', () => HttpResponse.json([{ code: 1, name: 'Phường Bến Thành', province_code: 79 }])),
+  );
   resetWorld();
   resetOnlineSubmitState();
   useOnlineCartStore.setState({ fulfillmentType: null, branchId: null, lines: [], voucherCode: null, delivery: null });
   requests.length = 0;
 });
 
-const ADDRESS = '123 Đường Lê Lợi, Phường Bến Thành, Quận 1';
+const ADDRESS = '123 Đường Lê Lợi, Phường Bến Thành, Thành phố Hồ Chí Minh';
 const customer = () => loginAs('Customer', { id: 'u-customer', fullName: 'Nguyễn Văn A', phone: '0901234567' });
 
 /** Giỏ Online: 2 ly latte (mỗi ly 35.000 + trân châu 10.000 = 45.000đ) → tạm tính 90.000đ. */
@@ -57,7 +61,15 @@ async function placeOrder() {
 }
 
 async function fillAddress() {
-  fireEvent.change(await screen.findByLabelText('Địa chỉ'), { target: { value: ADDRESS } });
+  const province = await screen.findByRole('combobox', { name: 'Tỉnh / thành phố' });
+  await waitFor(() => expect((province as HTMLInputElement).disabled).toBe(false));
+  fireEvent.focus(province);
+  fireEvent.click(await screen.findByRole('option', { name: 'Thành phố Hồ Chí Minh' }));
+  const ward = screen.getByRole('combobox', { name: 'Phường / xã' });
+  await waitFor(() => expect((ward as HTMLInputElement).disabled).toBe(false));
+  fireEvent.focus(ward);
+  fireEvent.click(await screen.findByRole('option', { name: 'Phường Bến Thành' }));
+  fireEvent.change(screen.getByLabelText('Địa chỉ chi tiết'), { target: { value: '123 Đường Lê Lợi' } });
   fireEvent.click(screen.getByRole('button', { name: 'Lưu địa chỉ' }));
 }
 
