@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3, FileText, History, MapPin, Send, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/features/auth/store';
-import { storeApi } from '@/shared/api';
+import { ApiError, storeApi } from '@/shared/api';
 import { Button, Card, Input } from '@/shared/ui';
 import type { LeaveType, ScheduleView } from '@/shared/types';
 
@@ -22,10 +22,39 @@ const startOfWeek = () => { const d = new Date(); return shiftDate(d, -((d.getDa
 const canConfirm = (s: ScheduleView) => s.status === 'Scheduled' && !!s.shift && new Date(`${s.workDate}T${s.shift.startTime}+07:00`).getTime() > Date.now();
 const timeRange = (s: ScheduleView) => s.shift ? `${s.shift.startTime.slice(0, 5)} – ${s.shift.endTime.slice(0, 5)}` : 'Chưa có giờ ca';
 
+async function getPersonalSchedules() {
+  const params = { from: '1900-01-01', to: '9999-12-31' };
+  try {
+    return await storeApi.getMySchedules(params);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 403) throw error;
+    if (!await useAuthStore.getState().refresh()) throw error;
+    return storeApi.getMySchedules(params);
+  }
+}
+
 function StatusBadge({ confirmed }: { confirmed: boolean }) {
   return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${confirmed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
     <span className={`size-1.5 rounded-full ${confirmed ? 'bg-emerald-500' : 'bg-amber-500'}`}/>{confirmed ? 'Đã xác nhận' : 'Chưa xác nhận'}
   </span>;
+}
+
+function roleLabel(jobTitle?: string | null) {
+  const value = jobTitle?.trim().toLowerCase();
+  if (!value) return 'Chưa cập nhật vị trí';
+  if (value.includes('thu ngân') || value.includes('cashier')) return 'Thu ngân';
+  if (value.includes('pha chế') || value.includes('barista')) return 'Pha chế';
+  return jobTitle!.trim();
+}
+
+function RoleBadge({ jobTitle }: { jobTitle?: string | null }) {
+  const label = roleLabel(jobTitle);
+  const tone = label === 'Thu ngân'
+    ? 'bg-sky-50 text-sky-700 ring-sky-200'
+    : label === 'Pha chế'
+      ? 'bg-violet-50 text-violet-700 ring-violet-200'
+      : 'bg-gray-100 text-gray-700 ring-gray-200';
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone}`}>{label}</span>;
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
@@ -41,7 +70,7 @@ function ScheduleList({ items, onSelect }: { items: ScheduleView[]; onSelect: (i
     </div>
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-gray-900">{s.shift?.name ?? `Ca #${s.shiftId}`}</p><StatusBadge confirmed={s.confirmationStatus === 'CONFIRMED'}/></div>
-      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600"><span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5"/>{timeRange(s)}</span><span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5"/>{s.branchName ?? `Chi nhánh #${s.branchId}`}</span><span>{statusLabels[s.status] ?? s.status}</span></div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600"><span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5"/>{timeRange(s)}</span><span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5"/>{s.branchName ?? `Chi nhánh #${s.branchId}`}</span><RoleBadge jobTitle={s.staff?.jobTitle ?? s.jobTitle}/><span>{statusLabels[s.status] ?? s.status}</span></div>
     </div>
     <Button size="sm" variant="outline" onClick={() => onSelect(s.id)}>Chi tiết</Button>
   </div>)}</div>;
@@ -59,7 +88,7 @@ function ScheduleDetail({ schedule, onClose, onConfirm, busy }: { schedule: Sche
         <p className="flex items-center gap-2"><CalendarDays className="size-4 text-primary-600"/>{formatDate(schedule.workDate)}</p>
         <p className="flex items-center gap-2"><Clock3 className="size-4 text-primary-600"/>{timeRange(schedule)}</p>
         <p className="flex items-center gap-2"><MapPin className="size-4 text-primary-600"/>{schedule.branchName ?? `Chi nhánh #${schedule.branchId}`}</p>
-        <p className="flex items-center gap-2"><UserRound className="size-4 text-primary-600"/>{schedule.staff?.jobTitle || 'Chưa cập nhật vị trí'}</p>
+        <p className="flex items-center gap-2"><UserRound className="size-4 text-primary-600"/><RoleBadge jobTitle={schedule.staff?.jobTitle ?? schedule.jobTitle}/></p>
       </div>
       <div className="border-t border-gray-100 pt-3 text-gray-600">Trạng thái ca: <span className="font-medium text-gray-900">{statusLabels[schedule.status] ?? schedule.status}</span>{schedule.confirmedAt && <p className="mt-1">Xác nhận lúc {new Date(schedule.confirmedAt).toLocaleString('vi-VN')}</p>}</div>
       {canConfirm(schedule) && schedule.confirmationStatus !== 'CONFIRMED' && <Button fullWidth loading={busy} leftIcon={<CheckCircle2 className="size-4"/>} onClick={onConfirm}>Xác nhận nhận ca</Button>}
@@ -82,7 +111,14 @@ export function StaffLeavePage() {
   const [leaveFrom, setLeaveFrom] = useState('');
   const [leaveTo, setLeaveTo] = useState('');
   const today = dateString(new Date());
-  const schedules = useQuery({ queryKey: ['my-schedules', userId], queryFn: () => storeApi.getMySchedules({ from: '1900-01-01', to: '9999-12-31' }) });
+  const schedules = useQuery({
+    queryKey: ['my-schedules', userId],
+    queryFn: getPersonalSchedules,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: 30_000,
+    retry: (failureCount, error) => !(error instanceof ApiError && error.status === 403) && failureCount < 1,
+  });
   const requests = useQuery({ queryKey: ['leave-requests', 'me', userId], queryFn: () => storeApi.getMyLeaveRequests() });
   const confirm = useMutation({ mutationFn: storeApi.confirmSchedule, onSuccess: () => { toast.success('Đã xác nhận nhận ca'); void qc.invalidateQueries({ queryKey: ['my-schedules', userId] }); }, onError: (e: unknown) => { toast.error(e instanceof Error ? e.message : 'Không thể xác nhận ca'); void qc.invalidateQueries({ queryKey: ['my-schedules', userId] }); } });
   const create = useMutation({ mutationFn: storeApi.createLeaveRequest, onSuccess: () => { toast.success('Đã gửi yêu cầu nghỉ phép'); void qc.invalidateQueries({ queryKey: ['leave-requests'] }); }, onError: (e: unknown) => setError(e instanceof Error ? e.message : 'Không thể gửi yêu cầu') });

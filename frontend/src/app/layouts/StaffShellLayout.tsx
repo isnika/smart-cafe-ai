@@ -22,6 +22,7 @@ import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
+import { accountRoleLabelFromRaw } from "@/shared/lib/role-label";
 
 interface NavItem {
   to: string;
@@ -113,11 +114,13 @@ function NavItems({
 export function StaffShellLayout() {
   const user = useAuthStore((s) => s.user);
   const roleName = useAuthStore((s) => s.roleName);
+  const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const activeOrders = useActiveOrderCount(roleName === "Staff");
 
   if (!user || !roleName || roleName === "Customer") return null;
+  const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
   const items = navByRole[roleName].map((i) =>
     i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
   );
@@ -145,7 +148,7 @@ export function StaffShellLayout() {
           </span>
           <div className="leading-tight">
             <p className="font-heading font-semibold text-gray-900">Smart Cafe</p>
-            <p className="text-caption uppercase tracking-wide text-primary-700">{roleLabel[roleName]} portal</p>
+            <p className="text-caption uppercase tracking-wide text-primary-700">{accountRoleLabel} portal</p>
           </div>
         </div>
         <nav aria-label="Điều hướng nhân viên" className="flex flex-col gap-1">
@@ -153,7 +156,7 @@ export function StaffShellLayout() {
         </nav>
         <div className="mt-auto border-t border-primary-100 pt-3">
           <p className="truncate px-1 font-medium text-gray-900">{user.fullName}</p>
-          <p className="px-1 text-caption text-gray-500">{roleLabel[roleName]}</p>
+          <p className="px-1 text-caption text-gray-500">{accountRoleLabel}</p>
           <div className="mt-1">{logoutButton}</div>
         </div>
       </aside>
@@ -163,7 +166,7 @@ export function StaffShellLayout() {
         <header className="flex items-center justify-between bg-white px-4 py-3 shadow-sticky md:hidden">
           <div>
             <p className="font-medium">{user.fullName}</p>
-            <p className="text-caption text-gray-500">{roleLabel[roleName]}</p>
+            <p className="text-caption text-gray-500">{accountRoleLabel}</p>
           </div>
           {logoutButton}
         </header>

@@ -83,6 +83,9 @@ function branchIdFromAccessToken(token: string): number | null | undefined {
 /** Chuẩn hoá UserResponse của backend để mọi consumer dùng cùng roleName camelCase. */
 export function toUser(wire: WireUser): User {
   const roleName = roleFromUser(wire);
+  const roleNameRaw = wire.roleName ?? wire.role_name ?? (
+    typeof wire.role === 'string' ? wire.role : wire.role?.name
+  );
   const user = { ...wire } as User;
   delete (user as User & { role_name?: string }).role_name;
   delete (user as User & { role?: string | { id?: number; name?: string } | null }).role;
@@ -91,6 +94,8 @@ export function toUser(wire: WireUser): User {
   if (branchId !== undefined) user.branchId = branchId;
   if (roleName) user.roleName = roleName;
   else delete user.roleName;
+  if (typeof roleNameRaw === 'string' && roleNameRaw.trim()) user.roleNameRaw = roleNameRaw.trim();
+  else delete user.roleNameRaw;
   return user;
 }
 
@@ -100,12 +105,20 @@ export function toAuthSession(w: WireSession): AuthSession {
   const roleName = roleFromUser(user) ?? roleOf(w.roleName) ?? roleOf(w.role_name) ?? roleOf(w.role) ?? roleFromAccessToken(w.accessToken);
   if (!roleName) throw new Error('API đăng nhập không trả về vai trò hợp lệ trong user.role_name');
   user.roleName = roleName;
+  const roleNameRaw = w.role_name
+    ?? w.user.role_name
+    ?? w.roleName
+    ?? w.user.roleName
+    ?? (typeof w.role === 'string' ? w.role : w.role?.name)
+    ?? (typeof w.user.role === 'string' ? w.user.role : w.user.role?.name);
+  if (typeof roleNameRaw === 'string' && roleNameRaw.trim()) user.roleNameRaw = roleNameRaw.trim();
   const responseBranchId = branchIdFrom(w.branchId, w.branch_id, w.user.branchId, w.user.branch_id);
   return {
     accessToken: w.accessToken,
     refreshToken: w.refreshToken ?? null,
     user,
     roleName,
+    roleNameRaw: typeof roleNameRaw === 'string' ? roleNameRaw.trim() : undefined,
     branchId: responseBranchId !== undefined ? responseBranchId : branchIdFromAccessToken(w.accessToken) ?? null,
   };
 }

@@ -12,6 +12,7 @@ import { AuthHeading, AuthShell, authLinkMuted } from "../components/AuthShell";
 import { FormAlert } from "../components/FormAlert";
 import { OtpInput } from "../components/OtpInput";
 import { maskIdentifier } from "../validators";
+import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
@@ -36,6 +37,13 @@ export default function VerifyOtpPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
+  const [otpTouched, setOtpTouched] = useState(false);
+  const [otpBlurred, setOtpBlurred] = useState(false);
+  const otpError = useFieldErrorOnBlur(
+    otp,
+    (value) => value.length < OTP_LENGTH ? `Vui lòng nhập đủ ${OTP_LENGTH} số` : undefined,
+    { touched: otpTouched, blurred: otpBlurred },
+  );
 
   // Xác minh đăng ký xong: dọn recovery store SAU khi rời trang. Xoá ngay lúc thành công thì
   // guard bên dưới sẽ đá về /forgot-password trước khi kịp chuyển sang /login.
@@ -131,17 +139,24 @@ export default function VerifyOtpPage() {
         subtitle={`Nhập mã ${OTP_LENGTH} số đã được gửi đến ${maskIdentifier(identifier)}`}
       />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {error && <FormAlert>{error}</FormAlert>}
+        {(otpError || error) && <FormAlert>{otpError ?? error}</FormAlert>}
         {notice && <FormAlert tone="success">{notice}</FormAlert>}
 
         <OtpInput
           value={otp}
+          onFocus={() => setOtpBlurred(false)}
           onChange={(v) => {
             setOtp(v);
+            setOtpTouched(true);
+            setOtpBlurred(false);
             if (error) setError(null);
           }}
+          onBlur={() => {
+            setOtpTouched(true);
+            setOtpBlurred(true);
+          }}
           length={OTP_LENGTH}
-          invalid={!!error}
+          invalid={!!(otpError || error)}
           disabled={submitting}
           autoFocus
         />
