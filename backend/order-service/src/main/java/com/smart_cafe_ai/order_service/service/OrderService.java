@@ -218,6 +218,7 @@ public class OrderService {
         if(target==Status.Completed)order.completedAt=order.updatedAt;
         var h=new OrderHistory();h.order=order;h.fromStatus=from.name();h.status=target;h.changedBy=actor;h.note=note;order.statusHistory.add(h);
         orders.flush();events.emit("order.status_changed",order,from.name(),actor,note);
+        if(target==Status.Preparing)events.emit("order.preparing",order,from.name(),actor,note);
         if(target==Status.Completed)events.emit("order.completed",order,from.name(),actor,note);
         // Rejection also releases reservations and reverses vouchers through the cancellation event.
         if(target==Status.Cancelled||target==Status.Rejected)events.emit("order.cancelled",order,from.name(),actor,note);

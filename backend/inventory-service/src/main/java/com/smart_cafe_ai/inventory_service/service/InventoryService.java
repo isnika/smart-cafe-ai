@@ -16,6 +16,5 @@ public interface InventoryService {
     StockResponse adjustStock(StockAdjustmentRequest request);
     Page<InventoryLogResponse> getLogs(Integer branchId, Integer ingredientId, TransactionType type, Pageable pageable);
     AvailabilityCheckResponse checkAvailability(AvailabilityCheckRequest request);
-    void processOrderConfirmed(String eventId, Long orderId, Integer branchId, List<com.smart_cafe_ai.inventory_service.dto.event.OrderItemEvent> items);
-    void processOrderCancelled(String eventId, Long orderId, Integer branchId, List<com.smart_cafe_ai.inventory_service.dto.event.OrderItemEvent> items);
+    void processOrderPreparing(String eventId, Long orderId, Integer branchId, List<com.smart_cafe_ai.inventory_service.dto.event.OrderItemEvent> items);
 }

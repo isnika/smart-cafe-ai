@@ -81,7 +81,7 @@ export default function OrderQueuePage() {
           ))}
         </div>
         <p className="flex items-center gap-1.5 text-caption text-primary-700">
-          <Info className="size-4" aria-hidden /> Trừ kho 1 lần khi xác nhận · hoàn thành không trừ lại
+          <Info className="size-4" aria-hidden /> Trừ kho khi bắt đầu pha chế · hoàn thành không trừ lại
         </p>
       </div>
 

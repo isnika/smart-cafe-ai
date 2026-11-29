@@ -195,7 +195,13 @@ class OrderApiTest {
         order=change(order,"Confirmed",staff);
         call(patch("/api/v1/orders/"+id+"/status"),staff,"{\"status\":\"Preparing\",\"version\":0}").andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
         call(patch("/api/v1/orders/"+id+"/status"),customer,"{\"status\":\"Cancelled\",\"cancel_reason\":\"late\",\"version\":1}").andExpect(status().isForbidden());
-        order=change(order,"Preparing",staff);order=change(order,"Ready",staff);
+        order=change(order,"Preparing",staff);
+        var preparing=outbox.findAll().stream().filter(e->e.eventType.equals("order.preparing")).toList();
+        assertThat(preparing).hasSize(1);
+        assertThat(((Number) preparing.get(0).payload.get("order_id")).longValue()).isEqualTo(id);
+        assertThat(preparing.get(0).payload).containsEntry("branch_id",1);
+        assertThat((List<?>)preparing.get(0).payload.get("items")).hasSize(1);
+        order=change(order,"Ready",staff);
         call(patch("/api/v1/orders/"+id+"/status"),staff,"{\"status\":\"Completed\",\"version\":"+order.path("version").asInt()+"}").andExpect(status().isUnprocessableEntity());
         payments.accept("payment.succeeded",payment("paid",9,id,80000));
         order=data(call(get("/api/v1/orders/"+id),staff,null).andReturn());order=change(order,"Completed",staff);
