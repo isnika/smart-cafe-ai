@@ -41,6 +41,45 @@ const paidOnline = () => db.orders.filter((o) => {
 });
 
 describe('/staff — Dashboard', () => {
+  it('thu ngân có quầy thanh toán cùng tiện ích nhân viên, không vào được hàng đợi chế biến', async () => {
+    loginAs('Staff', { id: 'u-cashier', branchId: 1, roleNameRaw: 'ROLE_CASHIER' });
+    const { router } = renderApp('/staff/queue');
+
+    expect(await screen.findByRole('heading', { name: 'Quầy thu ngân' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Thu ngân' })).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/staff'));
+    expect(screen.queryByRole('heading', { name: 'Hàng đợi pha chế' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Tổng quan ca' })).toBeNull();
+    expect(screen.queryAllByRole('link', { name: 'Thu ngân' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: 'Hàng đợi pha chế' })).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Lịch & nghỉ phép' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Check-in QR' }).length).toBeGreaterThan(0);
+  });
+
+  it('pha chế vào thẳng hàng đợi, vẫn có tiện ích nhân viên và không thể mở khu vực thu ngân', async () => {
+    loginAs('Staff', { id: 'u-barista', branchId: 1, roleNameRaw: 'ROLE_BARISTA' });
+    const { router } = renderApp('/staff?tab=cashier');
+
+    expect(await screen.findByRole('heading', { name: 'Hàng đợi pha chế' })).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/staff/queue'));
+    expect(screen.queryByRole('region', { name: 'Thu ngân' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Thu ngân' })).toBeNull();
+    expect(screen.queryAllByRole('link', { name: 'Hàng đợi pha chế' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Lịch & nghỉ phép' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Check-in QR' }).length).toBeGreaterThan(0);
+  });
+
+  it('thu ngân và pha chế đều truy cập được màn lịch ca và nghỉ phép', async () => {
+    loginAs('Staff', { id: 'u-cashier', branchId: 1, roleNameRaw: 'ROLE_CASHIER' });
+    renderApp('/staff/leave');
+    expect(await screen.findByRole('heading', { name: 'Lịch làm việc & nghỉ phép' })).toBeTruthy();
+
+    cleanup();
+    loginAs('Staff', { id: 'u-barista', branchId: 1, roleNameRaw: 'ROLE_BARISTA' });
+    renderApp('/staff/leave');
+    expect(await screen.findByRole('heading', { name: 'Lịch làm việc & nghỉ phép' })).toBeTruthy();
+  });
+
   it('Staff mở được Dashboard: thẻ thống kê khớp dữ liệu đơn, mặc định tab Tổng quan', async () => {
     renderApp('/staff');
     const total = await screen.findByRole('group', { name: 'Tổng đơn hôm nay' });

@@ -1,6 +1,7 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
+  Banknote,
   Boxes,
   ClipboardList,
   Coffee,
@@ -23,7 +24,7 @@ import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
-import { accountRoleLabelFromRaw } from "@/shared/lib/role-label";
+import { accountRoleLabelFromRaw, staffWorkRoleFromRaw } from "@/shared/lib/role-label";
 
 interface NavItem {
   to: string;
@@ -119,11 +120,40 @@ export function StaffShellLayout() {
   const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const activeOrders = useActiveOrderCount(roleName === "Staff");
+  const location = useLocation();
+  const workRole = staffWorkRoleFromRaw(roleNameRaw);
+  const activeOrders = useActiveOrderCount(roleName === "Staff" && workRole !== 'cashier');
+  const isSharedStaffPath = location.pathname === '/staff/leave' || location.pathname === '/staff/checkin';
+  const isBaristaOrderPath =
+    location.pathname === '/staff/queue' || location.pathname.startsWith('/staff/orders/');
 
   if (!user || !roleName || roleName === "Customer") return null;
+  if (
+    (workRole === 'cashier' && location.pathname !== '/staff' && !isSharedStaffPath) ||
+    (workRole === 'barista' &&
+      location.pathname !== '/staff' &&
+      !isBaristaOrderPath &&
+      !isSharedStaffPath)
+  ) {
+    return <Navigate to={workRole === 'cashier' ? '/staff' : '/staff/queue'} replace />;
+  }
+
   const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
-  const items = navByRole[roleName].map((i) =>
+  const staffItems: NavItem[] | null =
+    workRole === 'cashier'
+      ? [
+          { to: '/staff', label: 'Thu ngân', icon: Banknote, end: true },
+          { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
+          { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
+        ]
+      : workRole === 'barista'
+        ? [
+            { to: '/staff/queue', label: 'Hàng đợi pha chế', icon: Coffee },
+            { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
+            { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
+          ]
+        : null;
+  const items = (staffItems ?? navByRole[roleName]).map((i) =>
     i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
   );
 
