@@ -29,16 +29,16 @@ describe('ngày', () => {
 });
 
 describe('revenueSeries', () => {
-  it('cắt đúng cửa sổ: 7 ngày lịch sử + N ngày dự báo (hôm nay là ngày đầu), đánh dấu isForecast', () => {
+  it('cắt đúng cửa sổ: 14 ngày lịch sử + N ngày dự báo (hôm nay là ngày đầu), đánh dấu isForecast', () => {
     const rows = revenueRows(14, 90);
-    const s7 = revenueSeries(rows, TODAY, 7);
-    expect(s7).toHaveLength(14);
-    expect(s7[0].date).toBe(addDays(TODAY, -7));
-    expect(s7[6].isForecast).toBe(false);
-    expect(s7[7]).toMatchObject({ date: TODAY, isForecast: true, actual: null });
-    expect(s7[13].date).toBe(addDays(TODAY, 6));
-    expect(revenueSeries(rows, TODAY, 30)).toHaveLength(37);
-    expect(revenueSeries(rows, TODAY, 90)).toHaveLength(97);
+    const s14 = revenueSeries(rows, TODAY, 14);
+    expect(s14).toHaveLength(29);
+    expect(s14[0].date).toBe(addDays(TODAY, -14));
+    expect(s14[13].isForecast).toBe(false);
+    expect(s14[14]).toMatchObject({ date: TODAY, isForecast: true, actual: null });
+    expect(s14[28].date).toBe(addDays(TODAY, 14));
+    expect(revenueSeries(rows, TODAY, 30)).toHaveLength(45);
+    expect(revenueSeries(rows, TODAY, 90)).toHaveLength(104);
   });
 
   it('bỏ loại khác Revenue; trùng ngày thì ưu tiên bản isLatest', () => {
@@ -55,8 +55,8 @@ describe('revenueSeries', () => {
 
 describe('backfilledAccuracy', () => {
   it('= 1 − MAPE trên ngày đã qua; sai số 10% → 90%', () => {
-    const r = backfilledAccuracy(revenueRows(10, 5, 110, 100), TODAY);
-    expect(r.days).toBe(10);
+    const r = backfilledAccuracy(revenueRows(14, 5, 110, 100), TODAY);
+    expect(r.days).toBe(14);
     expect(r.accuracy).toBeCloseTo(0.9, 5);
   });
 
@@ -67,9 +67,9 @@ describe('backfilledAccuracy', () => {
   });
 
   it('bỏ actual = 0 / thiếu actual, không bao giờ âm', () => {
-    const rows = [...revenueRows(8, 0, 1000, 100), row({ forecastDate: addDays(TODAY, -20), actualValue: 0 }), row({ forecastDate: addDays(TODAY, -21) })];
+    const rows = [...revenueRows(14, 0, 1000, 100), row({ forecastDate: addDays(TODAY, -20), actualValue: 0 }), row({ forecastDate: addDays(TODAY, -21) })];
     const r = backfilledAccuracy(rows, TODAY);
-    expect(r.days).toBe(8);
+    expect(r.days).toBe(14);
     expect(r.accuracy).toBe(0);
   });
 });
@@ -90,15 +90,15 @@ describe('revenueTrend', () => {
 
   it('peak là ngày dự báo cao nhất; câu nhận định nêu đúng số liệu', () => {
     const rows = [
-      ...revenueRows(7, 0, 100, 100),
+      ...revenueRows(14, 0, 100, 100),
       row({ forecastDate: TODAY, predictedValue: 100 }),
       row({ forecastDate: addDays(TODAY, 1), predictedValue: 300 }),
     ];
     const t = revenueTrend(revenueSeries(rows, TODAY, 7))!;
     expect(t.peak.date).toBe(addDays(TODAY, 1));
-    const text = revenueInsight(t, 7);
-    expect(text).toContain('7 ngày tới');
-    expect(text).toContain('cao hơn 100% so với trung bình 7 ngày gần nhất');
+    const text = revenueInsight(t, 14);
+    expect(text).toContain('14 ngày tới');
+    expect(text).toContain('cao hơn 100% so với trung bình 14 ngày gần nhất');
     expect(text).toContain('T2 02/11');
   });
 });

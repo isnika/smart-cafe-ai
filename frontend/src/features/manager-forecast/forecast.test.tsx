@@ -45,9 +45,9 @@ describe('/manager/forecast', () => {
     expect(screen.getByRole('heading', { name: /Dự báo nhu cầu AI/ })).toBeTruthy();
     expect(screen.getByText('AI đang tải dữ liệu')).toBeTruthy();
 
-    const chart = await screen.findByRole('img', { name: /Biểu đồ doanh thu: 7 ngày/ });
-    expect(chart.getAttribute('aria-label')).toContain('dự báo 7 ngày tới');
-    expect(pathD('forecast-predicted-line').match(/L/g)).toHaveLength(6);
+    const chart = await screen.findByRole('img', { name: /Biểu đồ doanh thu: 14 ngày/ });
+    expect(chart.getAttribute('aria-label')).toContain('dự báo 14 ngày tới');
+    expect(pathD('forecast-predicted-line').match(/L/g)).toHaveLength(13);
     expect(screen.queryByTestId('forecast-actual-line')).toBeNull();
     expect(screen.queryByTestId('forecast-band')).toBeNull();
     const legend = screen.getByRole('list', { name: 'Chú giải' });
@@ -55,7 +55,7 @@ describe('/manager/forecast', () => {
     expect(within(legend).queryByText('Lịch sử thực tế')).toBeNull();
 
     expect(screen.getByText('API chưa cung cấp dữ liệu đối chiếu độ chính xác')).toBeTruthy();
-    expect(screen.getByText(/Doanh thu dự báo 7 ngày tới khoảng/)).toBeTruthy();
+    expect(screen.getByText(/Doanh thu dự báo 14 ngày tới khoảng/)).toBeTruthy();
     expect(screen.getByText(/có nguy cơ thiếu trong 7 ngày tới/)).toBeTruthy();
     expect(screen.queryByText('AI đang học dữ liệu')).toBeNull();
   });
@@ -77,25 +77,22 @@ describe('/manager/forecast', () => {
     expect(arabica.getAttribute('aria-label')).toContain(`tổng ${new Intl.NumberFormat('vi-VN').format(expected)}`);
   });
 
-  it('đổi tab 30/90 ngày dài thêm biểu đồ mà không gọi lại API', async () => {
-    let revenueCalls = 0;
-    let inventoryCalls = 0;
+  it('gọi forecasting sau cutoff và luôn yêu cầu đúng 14 ngày dự báo', async () => {
+    let revenueBody: Record<string, unknown> | undefined;
     server.events.on('request:start', ({ request }) => {
-      if (request.url.endsWith('/ai/forecasting')) revenueCalls += 1;
-      if (request.url.includes('/ai/forecasting/inventory')) inventoryCalls += 1;
+      if (request.method === 'POST' && request.url.endsWith('/ai/forecasting')) {
+        void request.clone().json().then((body) => { revenueBody = body as Record<string, unknown>; });
+      }
     });
     renderApp('/manager/forecast');
-    await screen.findByRole('img', { name: /Biểu đồ doanh thu: 7 ngày/ });
-    const revenueBefore = revenueCalls;
-    const inventoryBefore = inventoryCalls;
-    fireEvent.click(screen.getByRole('button', { name: '30 ngày tới' }));
-    expect(await screen.findByRole('img', { name: /Biểu đồ doanh thu: 30 ngày/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '30 ngày tới' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: '90 ngày tới' }));
-    expect(await screen.findByRole('img', { name: /Biểu đồ doanh thu: 90 ngày/ })).toBeTruthy();
-    expect(screen.getByText(/Doanh thu dự báo 90 ngày tới/)).toBeTruthy();
-    expect(revenueCalls).toBe(revenueBefore);
-    expect(inventoryCalls).toBe(inventoryBefore);
+    await screen.findByRole('img', { name: /Biểu đồ doanh thu: 14 ngày/ });
+    await waitFor(() => expect(revenueBody).toMatchObject({
+      start_date: today(),
+      days: 14,
+      branch_id: 1,
+    }));
+    expect(screen.getByRole('button', { name: '14 ngày tới' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: '30 ngày tới' })).toBeNull();
   });
 
   it('"Tạo đơn nhập từ gợi ý" mở bản nháp chỉ-đọc, liệt kê nguyên liệu thiếu, không gọi API ghi', async () => {
@@ -119,9 +116,31 @@ describe('/manager/forecast', () => {
   it('lỗi doanh thu: hiện lỗi + nút "Thử lại", bấm lại thì hiển thị biểu đồ', async () => {
     server.use(server500('post', '/ai/forecasting', true));
     renderApp('/manager/forecast');
-    expect(await screen.findByText('Không tải được dự báo doanh thu')).toBeTruthy();
+    expect(await screen.findByText('Chưa đủ dữ liệu lịch sử để dự báo')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Thử lại' })[0]);
     expect(await screen.findByRole('img', { name: /Biểu đồ doanh thu/ })).toBeTruthy();
+  });
+
+  it('snapshot mới chỉ có 10 ngày lịch sử -> báo thiếu dữ liệu và không gửi POST forecasting', async () => {
+    let forecastCalled = false;
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/ai/forecasting')) forecastCalled = true;
+    });
+    const cutoff = today();
+    server.use(http.get(url('/ai/forecasting/snapshot'), () => HttpResponse.json({
+      complete_through: cutoff,
+      coverage_complete: true,
+      timezone: 'Asia/Ho_Chi_Minh',
+      orders: Array.from({ length: 10 }, (_, index) => ({
+        order_time: `${addDays(cutoff, -(9 - index))}T12:00:00`,
+        order_status: 'Completed',
+        payment_status: 'Paid',
+      })),
+    })));
+    renderApp('/manager/forecast');
+    expect(await screen.findByText('Chưa đủ dữ liệu lịch sử để dự báo')).toBeTruthy();
+    expect(await screen.findByText(/Chưa đủ 14 ngày dữ liệu lịch sử hợp lệ/)).toBeTruthy();
+    expect(forecastCalled).toBe(false);
   });
 
   it('lỗi nguyên liệu không làm mất biểu đồ doanh thu', async () => {
@@ -133,7 +152,7 @@ describe('/manager/forecast', () => {
 
   it('chưa có dự báo nào → empty state, không có biểu đồ', async () => {
     server.use(
-      http.post(url('/ai/forecasting'), () => HttpResponse.json({ branch_id: 1, model: 'empty', model_version: 'empty', forecast: [] })),
+      http.post(url('/ai/forecasting'), () => HttpResponse.json({ branch_id: 1, model: 'empty', model_version: 'empty', metadata: { data_cutoff_date: addDays(today(), -1) }, forecast: [] })),
       http.post(url('/ai/forecasting/inventory'), () => HttpResponse.json({ branch_id: 1, model_version: 'empty', ingredients: [] })),
     );
     renderApp('/manager/forecast');
@@ -148,7 +167,7 @@ describe('/manager/forecast', () => {
       branch_id: 1,
       model: 'test',
       model_version: 'test-v1',
-      metadata: {},
+      metadata: { data_cutoff_date: addDays(today(), -1) },
       forecast: [{ date: today(), predicted_revenue_vnd: 1_000_000 }],
     })));
     renderApp('/manager/forecast');

@@ -14,18 +14,18 @@ interface Props {
 export function RecommendationCard({ item, onAdd }: Props) {
   const { product, reason } = item;
   return (
-    <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-primary-100 bg-white shadow-card focus-within:ring-2 focus-within:ring-ai-from">
-      <div className="aspect-[4/3] bg-primary-50">
+    <article className="relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-primary-100 bg-white shadow-card focus-within:ring-2 focus-within:ring-ai-from">
+      <div className="aspect-[4/3] w-full shrink-0 overflow-hidden bg-primary-50">
         {product.image ? (
-          <img src={product.image} alt={product.name} loading="lazy" className="size-full object-cover" />
+          <img src={product.image} alt={product.name} loading="lazy" className="block size-full object-cover object-center" />
         ) : (
           <div className="flex size-full items-center justify-center text-primary-600" aria-hidden>
             <Coffee className="size-10" />
           </div>
         )}
       </div>
-      <div className="flex flex-1 flex-col p-3">
-        <h3 className="line-clamp-2 min-h-10 text-body font-semibold text-gray-900">
+      <div className="flex min-h-0 flex-1 flex-col p-3">
+        <h3 className="line-clamp-2 min-h-10 min-w-0 text-body font-semibold text-gray-900">
           <Link
             to={to.product(String(product.id))}
             className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
@@ -33,12 +33,14 @@ export function RecommendationCard({ item, onAdd }: Props) {
             {product.name}
           </Link>
         </h3>
-        {reason && (
-          <p className="mt-1 flex items-start gap-1 text-caption text-gray-500">
-            <Sparkles className="mt-0.5 size-3 shrink-0 text-ai-from" aria-hidden />
-            <span className="line-clamp-2">{reason}</span>
-          </p>
-        )}
+        <div className="mt-1 min-h-8 min-w-0">
+          {reason && (
+            <p className="flex items-start gap-1 text-caption text-gray-500">
+              <Sparkles className="mt-0.5 size-3 shrink-0 text-ai-from" aria-hidden />
+              <span className="line-clamp-2">{reason}</span>
+            </p>
+          )}
+        </div>
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
           <span className="text-body font-semibold text-primary-600">{priceLabel(product)}</span>
           {onAdd && (

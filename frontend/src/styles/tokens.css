@@ -1011,17 +1011,32 @@ h4 {
 
   .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="personal-info"] {
     grid-column: 1;
+    grid-row: 1;
   }
 
   .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="addresses"] {
     grid-column: 1;
+    grid-row: 2;
   }
 
-  .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="loyalty"],
-  .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="invoices"],
-  .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="security"],
-  .customer-profile-page > div:not([role="dialog"]) > div {
+  .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="loyalty"] {
     grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+
+  .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="invoices"] {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .customer-profile-page > div:not([role="dialog"]) > section[aria-labelledby="security"] {
+    grid-column: 1;
+    grid-row: 4;
+  }
+
+  .customer-profile-page > div:not([role="dialog"]) > div {
+    grid-column: 1 / -1;
+    grid-row: 5;
   }
 
   .sticky-action-bar {
@@ -1044,18 +1059,24 @@ h4 {
 
   .product-detail-image {
     grid-column: 1;
-    grid-row: 1 / span 3;
+    grid-row: 1;
     overflow: hidden;
     border-radius: 1rem;
   }
 
-  .customer-product-detail > .product-detail-options,
-  .customer-product-detail > .product-detail-reviews,
-  .customer-product-detail > .product-detail-recommendations {
+  .customer-product-detail > .product-detail-options {
     grid-column: 2;
+    grid-row: 1;
   }
 
-  .customer-product-detail > .product-detail-options {
+  .customer-product-detail > .product-detail-reviews {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .customer-product-detail > .product-detail-recommendations {
+    grid-column: 1;
+    grid-row: 2;
     min-width: 0;
   }
 

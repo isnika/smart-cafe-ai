@@ -458,7 +458,64 @@ INSERT INTO Orders (
 (5, 'ORD-20261105-0005', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  98000, 0, NULL, 0, 0, 8909, 98000,
- 'Completed', 'Paid', NOW(), NOW())
+ 'Completed', 'Paid', NOW(), NOW()),
+
+-- DEMO ONLY: branch 1 revenue-history fixture for forecasting; not real sales data.
+-- Keep the existing relative-date demo orders above. These rows fill the missing
+-- branch 1 business dates 2026-11-15..24, 2026-11-26, 2026-11-28 and 2026-11-29
+-- when the seed is run on 2026-11-30 (the existing rows cover 11-25, 11-27 and 11-30).
+(6, 'ORD-20261115-0006', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 58000, 0, NULL, 0, 0, 5272, 58000,
+ 'Completed', 'Paid', '2026-11-15 10:20:00', '2026-11-15 10:05:00'),
+(7, 'ORD-20261116-0007', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 90000, 0, NULL, 0, 0, 8181, 90000,
+ 'Completed', 'Paid', '2026-11-16 11:25:00', '2026-11-16 11:10:00'),
+(8, 'ORD-20261117-0008', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 39000, 0, NULL, 0, 0, 3545, 39000,
+ 'Completed', 'Paid', '2026-11-17 09:35:00', '2026-11-17 09:20:00'),
+(9, 'ORD-20261118-0009', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 84000, 0, NULL, 0, 0, 7636, 84000,
+ 'Completed', 'Paid', '2026-11-18 14:20:00', '2026-11-18 14:05:00'),
+(10, 'ORD-20261119-0010', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 49000, 0, NULL, 0, 0, 4454, 49000,
+ 'Completed', 'Paid', '2026-11-19 08:50:00', '2026-11-19 08:35:00'),
+(11, 'ORD-20261120-0011', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 49000, 0, NULL, 0, 0, 4454, 49000,
+ 'Completed', 'Paid', '2026-11-20 16:20:00', '2026-11-20 16:05:00'),
+(12, 'ORD-20261121-0012', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 29000, 0, NULL, 0, 0, 2636, 29000,
+ 'Completed', 'Paid', '2026-11-21 10:20:00', '2026-11-21 10:05:00'),
+(13, 'ORD-20261122-0013', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 45000, 0, NULL, 0, 0, 4090, 45000,
+ 'Completed', 'Paid', '2026-11-22 12:25:00', '2026-11-22 12:10:00'),
+(14, 'ORD-20261123-0014', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 78000, 0, NULL, 0, 0, 7090, 78000,
+ 'Completed', 'Paid', '2026-11-23 13:20:00', '2026-11-23 13:05:00'),
+(15, 'ORD-20261124-0015', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 42000, 0, NULL, 0, 0, 3818, 42000,
+ 'Completed', 'Paid', '2026-11-24 15:20:00', '2026-11-24 15:05:00'),
+(16, 'ORD-20261126-0016', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 98000, 0, NULL, 0, 0, 8909, 98000,
+ 'Completed', 'Paid', '2026-11-26 09:20:00', '2026-11-26 09:05:00'),
+(17, 'ORD-20261128-0017', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 98000, 0, NULL, 0, 0, 8909, 98000,
+ 'Completed', 'Paid', '2026-11-28 17:20:00', '2026-11-28 17:05:00'),
+(18, 'ORD-20261129-0018', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 29000, 0, NULL, 0, 0, 2636, 29000,
+ 'Completed', 'Paid', '2026-11-29 11:20:00', '2026-11-29 11:05:00')
 ON DUPLICATE KEY UPDATE status=VALUES(status);
 
 INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, variant_name, quantity, unit_price, options_unit_total, discount_amount, note) VALUES
@@ -469,7 +526,22 @@ INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, var
 (5, 3, 4, 7, 'Cà phê muối', 'Size M', 2, 42000, 0, 0, NULL),
 (6, 4, 2, 4, 'Cà phê sữa đá', 'Size L', 2, 45000, 0, 0, NULL),
 (7, 4, 6, 11, 'Cà phê cốt dừa', 'Size M', 1, 48000, 0, 0, NULL),
-(8, 5, 5, 9, 'Cà phê trứng', 'Size M', 2, 49000, 0, 0, NULL)
+(8, 5, 5, 9, 'Cà phê trứng', 'Size M', 2, 49000, 0, 0, NULL),
+
+-- DEMO ONLY: one or more real catalog variants per supplemental order above.
+(9, 6, 1, 1, 'Cà phê đen đá', 'Size M', 2, 29000, 0, 0, NULL),
+(10, 7, 2, 4, 'Cà phê sữa đá', 'Size L', 2, 45000, 0, 0, NULL),
+(11, 8, 3, 5, 'Bạc xỉu Sài Gòn', 'Size M', 1, 39000, 0, 0, NULL),
+(12, 9, 4, 7, 'Cà phê muối', 'Size M', 2, 42000, 0, 0, NULL),
+(13, 10, 5, 9, 'Cà phê trứng', 'Size M', 1, 49000, 0, 0, NULL),
+(14, 11, 6, 10, 'Cà phê cốt dừa', 'Size M', 1, 49000, 0, 0, NULL),
+(15, 12, 1, 1, 'Cà phê đen đá', 'Size M', 1, 29000, 0, 0, NULL),
+(16, 13, 2, 4, 'Cà phê sữa đá', 'Size L', 1, 45000, 0, 0, NULL),
+(17, 14, 3, 5, 'Bạc xỉu Sài Gòn', 'Size M', 2, 39000, 0, 0, NULL),
+(18, 15, 4, 7, 'Cà phê muối', 'Size M', 1, 42000, 0, 0, NULL),
+(19, 16, 5, 9, 'Cà phê trứng', 'Size M', 2, 49000, 0, 0, NULL),
+(20, 17, 6, 10, 'Cà phê cốt dừa', 'Size M', 2, 49000, 0, 0, NULL),
+(21, 18, 1, 1, 'Cà phê đen đá', 'Size M', 1, 29000, 0, 0, NULL)
 ON DUPLICATE KEY UPDATE quantity=VALUES(quantity);
 
 SET FOREIGN_KEY_CHECKS = 1;

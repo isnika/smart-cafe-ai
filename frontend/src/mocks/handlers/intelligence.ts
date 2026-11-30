@@ -4,6 +4,7 @@ import { BRANCH_ID, db, isExpired, nowNaive, toMenuProduct } from '../db';
 import { seedCategories } from '../fixtures';
 import { fail, guarded, readJson, url } from '../utils';
 import { accountFromRequest, hasMockToken, type MockAccount } from './identity';
+import { FORECAST_HISTORY_DAYS, isoDateLocal } from '../forecast-seed';
 
 const FORECAST_TYPES: ForecastType[] = ['Revenue', 'Product_Demand', 'Ingredient_Usage'];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -101,6 +102,43 @@ export const intelligenceHandlers = [
     }),
   ),
 
+  // GET /api/ai/forecasting/snapshot -> cutoff used to choose the first forecast day.
+  http.get(
+    url('/ai/forecasting/snapshot'),
+    guarded(({ request }) => {
+      requireManager(request);
+      const branchId = intParam(new URL(request.url).searchParams, 'branch_id', true);
+      if (branchId !== BRANCH_ID) fail(404, 'BRANCH_NOT_FOUND', `Không có chi nhánh ${branchId}`);
+      const today = new Date();
+      // Keep the mock snapshot one day behind the browser date so the 14-day
+      // seed covers exactly [cutoff + 1, cutoff + 14].
+      const cutoffDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+      const cutoff = isoDateLocal(cutoffDate);
+      const orders = Array.from({ length: FORECAST_HISTORY_DAYS }, (_, index) => {
+        const date = new Date(cutoffDate.getFullYear(), cutoffDate.getMonth(), cutoffDate.getDate() - (FORECAST_HISTORY_DAYS - 1 - index));
+        return {
+          order_id: `snapshot-${index + 1}`,
+          branch_id: branchId,
+          order_time: `${isoDateLocal(date)}T12:00:00`,
+          order_total_vnd: 1_000_000,
+          order_status: 'Completed',
+          payment_status: 'Paid',
+        };
+      });
+      return HttpResponse.json({
+        version: 'mock-forecast-snapshot-v1',
+        generated_at: nowNaive(),
+        complete_through: cutoff,
+        coverage_complete: true,
+        timezone: 'Asia/Ho_Chi_Minh',
+        orders,
+        order_items: [],
+        recipes: [],
+        inventory: [],
+      });
+    }),
+  ),
+
   // POST /ai/forecasting → one live revenue-forecast response for a manager branch.
   http.post(
     url('/ai/forecasting'),
@@ -124,7 +162,12 @@ export const intelligenceHandlers = [
         currency: 'VND',
         model: 'mock-model',
         model_version: rows[0]?.modelVersion ?? 'mock-forecast-v1',
-        metadata: { data_version: 'mock-data-v1', snapshot_generated_at: rows[0]?.generatedAt ?? nowNaive() },
+        metadata: {
+          data_version: 'mock-data-v1',
+          snapshot_generated_at: rows[0]?.generatedAt ?? nowNaive(),
+          data_cutoff_date: isoDateLocal(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 1)),
+          forecast_origin: isoDateLocal(new Date()),
+        },
         forecast: rows.map((row) => ({ date: row.forecastDate, predicted_revenue_vnd: row.predictedValue })),
       });
     }),

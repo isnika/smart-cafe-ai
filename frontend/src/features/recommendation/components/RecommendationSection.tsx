@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { ProductOptionsModal } from '@/features/dine-in/components/ProductOptionsModal';
@@ -18,13 +18,27 @@ interface Props {
   excludeProductId?: number;
 }
 
-/** "Gợi ý cho bạn": hàng thẻ món AI gợi ý, cuộn ngang. Khách vãng lai không thấy khối này (không có gợi ý để hiển thị). */
+const ITEMS_PER_PAGE = 6;
+
+/** "Gợi ý cho bạn": thẻ món AI gợi ý, 6 món mỗi trang; detail hiển thị dạng lưới, không trượt ngang. */
 export function RecommendationSection({ variant, excludeProductId }: Props) {
   const titleId = useId();
   const { state, items, refetch } = useRecommendations({ excludeProductId });
   const fulfillment = useOnlineCartStore((s) => s.fulfillmentType);
   const addLine = useOnlineCartStore((s) => s.addLine);
   const [picking, setPicking] = useState<Pick<MenuProduct, 'id' | 'name'> | null>(null);
+  const isHome = variant === 'home';
+  const totalPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
+  const [currentPage, setCurrentPage] = useState(1);
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    // Keep the page state aligned when the recommendation data shrinks.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
+
+  const visibleItems = items.slice((safeCurrentPage - 1) * ITEMS_PER_PAGE, safeCurrentPage * ITEMS_PER_PAGE);
 
   if (state === 'disabled') return null;
   if (variant === 'detail' && (state === 'empty' || state === 'error')) return null;
@@ -65,13 +79,47 @@ export function RecommendationSection({ variant, excludeProductId }: Props) {
       )}
 
       {state === 'ready' && (
-        <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
-          {items.map((item) => (
-            <li key={item.id} className="w-40 shrink-0 snap-start">
-              <RecommendationCard item={item} onAdd={fulfillment ? () => setPicking(item.product) : undefined} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul
+            className={
+              isHome
+                ? 'grid grid-cols-2 items-stretch gap-3 pb-2 md:grid-cols-3 lg:grid-cols-6'
+                : 'grid grid-cols-2 items-stretch gap-3 pb-2'
+            }
+          >
+            {visibleItems.map((item) => (
+              <li key={item.id} className="flex min-w-0">
+                <RecommendationCard item={item} onAdd={fulfillment ? () => setPicking(item.product) : undefined} />
+              </li>
+            ))}
+          </ul>
+
+          {totalPages > 1 && (
+            <nav aria-label="Phân trang gợi ý cho bạn" className="flex items-center justify-center gap-2 pt-1">
+              {Array.from({ length: totalPages }, (_, index) => {
+                const page = index + 1;
+                const isCurrent = page === safeCurrentPage;
+
+                return (
+                  <button
+                    key={page}
+                    type="button"
+                    aria-label={`Trang ${page}`}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    onClick={() => setCurrentPage(page)}
+                    className={`grid size-9 place-items-center rounded-md border text-body font-medium transition-colors ${
+                      isCurrent
+                        ? 'border-ai-from bg-ai-from text-white'
+                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+        </>
       )}
 
       {fulfillment && (

@@ -9,7 +9,7 @@ import type {
   SendChatMessageInput,
 } from '@/shared/types';
 import { normalizeTimestamps, toCamelKeys } from '@/shared/lib';
-import { http, isApiError } from './http';
+import { API_ORIGIN, http, isApiError } from './http';
 
 const AI = '/ai';
 const AI_DIRECT = '/ai-service';
@@ -21,6 +21,12 @@ const CHAT = '/chat';
 const canFallbackToAiService = (error: unknown) =>
   ENABLE_DIRECT_AI_FALLBACK && isApiError(error)
   && (error.status === 403 || error.status === 404 || error.status === 503 || error.status === 504 || error.status === 0);
+// A forecasting 503 is a meaningful data-quality/readiness response. Do not
+// replace it with a direct-AI request, which would hide the backend's clear
+// insufficient-history state.
+const canFallbackForecastToAiService = (error: unknown) =>
+  ENABLE_DIRECT_AI_FALLBACK && isApiError(error)
+  && (error.status === 403 || error.status === 404 || error.status === 504 || error.status === 0);
 
 export interface ChatCompletionRequest {
   message: string;
@@ -78,6 +84,20 @@ export interface RevenueForecastResponse {
   modelVersion: string;
   metadata?: Record<string, unknown> | null;
   forecast: Array<{ date: string; predictedRevenueVnd: number }>;
+}
+
+export interface ForecastingSnapshotOrder {
+  orderId?: string | null;
+  orderTime?: string | null;
+  orderStatus?: string | null;
+  paymentStatus?: string | null;
+}
+
+export interface ForecastingSnapshotResponse {
+  completeThrough?: string | null;
+  coverageComplete?: boolean | null;
+  timezone?: string | null;
+  orders?: ForecastingSnapshotOrder[] | null;
 }
 
 export interface TargetDateForecastRequest {
@@ -149,10 +169,23 @@ export async function forecastRevenue(input: RevenueForecastRequest) {
   try {
     payload = await http.post<unknown>(`${AI}/forecasting`, input, { snake: true });
   } catch (error) {
-    if (!canFallbackToAiService(error)) throw error;
+    if (!canFallbackForecastToAiService(error)) throw error;
     payload = await http.post<unknown>(`${AI_DIRECT}/api/forecasting`, input, { snake: true, baseUrl: '' });
   }
   return decodeAiResponse<RevenueForecastResponse>(payload);
+}
+
+/**
+ * The callback snapshot is exposed by the gateway at `/api/ai/**` (the AI
+ * service also uses this route). Keep the existing route and only change the
+ * base origin so this works with both `/api/v1` dev config and Docker nginx.
+ */
+export async function getForecastingSnapshot(branchId: number) {
+  const payload = await http.get<unknown>('/api/ai/forecasting/snapshot', {
+    baseUrl: API_ORIGIN,
+    query: { branch_id: branchId },
+  });
+  return decodeAiResponse<ForecastingSnapshotResponse>(payload);
 }
 
 export async function forecastInventory(input: TargetDateForecastRequest) {

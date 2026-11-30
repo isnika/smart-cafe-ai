@@ -2,9 +2,9 @@ import type { AIForecast, ForecastType, IsoDate } from '@/shared/types';
 import { BRANCH_ID } from './fixtures';
 import { buildInventorySeed, seedDailyUse } from './inventory-seed';
 
-/** Số ngày lịch sử (đã có actualValue) và số ngày dự báo phía trước mà seed phủ. UI chọn 7 / 30 / 90 ngày trong khoảng này. */
+/** Số ngày lịch sử và số ngày dự báo doanh thu mà seed phủ, tách biệt rõ với cửa sổ inventory 7 ngày. */
 export const FORECAST_HISTORY_DAYS = 14;
-export const FORECAST_HORIZON_DAYS = 90;
+export const FORECAST_HORIZON_DAYS = 14;
 
 export const MODEL_VERSION = 'forecast-v1.4.0';
 const REVENUE_TARGET_ID = 0; // theo contract: 0 = Revenue
@@ -43,7 +43,7 @@ interface SeriesSpec {
  * Sinh seed dự báo cho 1 chi nhánh, neo theo `now`:
  *   • Doanh thu (VND/ngày) và tiêu thụ từng nguyên liệu (đơn vị cơ sở g/ml/cái mỗi ngày), mỗi ngày 1 dòng.
  *   • Ngày đã qua: có actualValue (backfill) để đo độ chính xác; ngày hôm nay trở đi: chưa có actualValue, khoảng [lower, upper] rộng dần.
- *   • Thêm 1 lượt chạy cũ (isLatest=false) cho 7 ngày tới để API phải lọc đúng bản mới nhất.
+ *   • Thêm 1 lượt chạy cũ (isLatest=false) cho 7 ngày forecast đầu để API phải lọc đúng bản mới nhất.
  */
 export function buildForecastSeed(now: number = Date.now()): AIForecast[] {
   const ingredients = buildInventorySeed(now).ingredients;
@@ -93,7 +93,7 @@ export function buildForecastSeed(now: number = Date.now()): AIForecast[] {
         isLatest: true,
         generatedAt,
       });
-      // Lượt chạy cũ của hôm qua cho 7 ngày tới (chỉ doanh thu): số liệu hơi khác, không phải bản mới nhất.
+      // Lượt chạy cũ của hôm qua cho 7 ngày forecast đầu (chỉ doanh thu): số liệu hơi khác, không phải bản mới nhất.
       if (spec.forecastType === 'Revenue' && offset >= 0 && offset < 7) {
         const stale = roundTo(predicted * 0.93, spec.step);
         rows.push({

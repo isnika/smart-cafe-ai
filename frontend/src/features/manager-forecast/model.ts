@@ -5,16 +5,20 @@ import { formatQty } from '@/features/manager-inventory/model';
 import { formatVnd } from '@/shared/lib';
 
 // ── Khoảng thời gian ──────────────────────────────────────────────────
-export const HORIZONS = [7, 30, 90] as const;
+/** Revenue forecasting is currently requested and displayed as a 14-day horizon. */
+export const HORIZONS = [14] as const;
 export type Horizon = (typeof HORIZONS)[number];
-export const DEFAULT_HORIZON: Horizon = 7;
-export const FORECAST_DAYS = 90;
+export const DEFAULT_HORIZON: Horizon = 14;
+/** Number of future revenue days requested from the AI API. */
+export const REVENUE_FORECAST_DAYS = 14;
+/** Backward-compatible name for consumers that still import the forecast duration. */
+export const FORECAST_DAYS = REVENUE_FORECAST_DAYS;
 
 /** Số ngày lịch sử (đã qua) hiển thị cạnh dự báo trên biểu đồ doanh thu. */
-export const HISTORY_DAYS = 7;
-/** Cần tối thiểu từng này ngày có giá trị thực tế (backfill) mới đo độ chính xác; ít hơn → AI "đang học dữ liệu". */
-export const MIN_HISTORY_DAYS = 7;
-/** Cửa sổ nhu cầu dùng để gợi ý nhập hàng, độc lập với tab 7/30/90 (nhập hàng cần đủ cho vài ngày tới, không phải cả quý). */
+export const HISTORY_DAYS = 14;
+/** AI service requires at least this many calendar days of revenue history. */
+export const MIN_HISTORY_DAYS = 14;
+/** Cửa sổ nhu cầu dùng để gợi ý nhập hàng, độc lập với forecast doanh thu 14 ngày. */
 export const RESTOCK_WINDOW_DAYS = 7;
 /** Biểu đồ tiêu thụ nguyên liệu: số ngày thực tế gần nhất + số ngày dự báo hiển thị. */
 export const INGREDIENT_HISTORY_DAYS = 3;
@@ -50,10 +54,12 @@ export interface RevenuePoint {
   isForecast: boolean;
 }
 
-/** Cửa sổ của biểu đồ: HISTORY_DAYS ngày trước hôm nay → hết `horizon` ngày dự báo (hôm nay là ngày đầu tiên). */
-export function revenueSeries(rows: readonly AIForecast[], today: IsoDate, horizon: Horizon): RevenuePoint[] {
+/** Cửa sổ của biểu đồ: HISTORY_DAYS ngày trước hôm nay → hết `horizon` ngày tương lai. */
+export function revenueSeries(rows: readonly AIForecast[], today: IsoDate, horizon: number): RevenuePoint[] {
   const from = addDays(today, -HISTORY_DAYS);
-  const to = addDays(today, horizon - 1);
+  // Forecasting starts at data_cutoff_date + 1 (which may be tomorrow), so
+  // include the date at `today + horizon` to keep all 14 returned days visible.
+  const to = addDays(today, horizon);
   const byDate = new Map<IsoDate, AIForecast>();
   for (const row of rows) {
     if (row.forecastType !== 'Revenue' || row.forecastDate < from || row.forecastDate > to) continue;

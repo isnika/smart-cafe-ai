@@ -7,6 +7,8 @@ import { normalizeTimestamps, toCamelKeys, toSnakeKeys } from '@/shared/lib';
  */
 const getRuntimeConfig = () => (typeof window !== 'undefined' ? window.__SMART_CAFE_CONFIG__ : undefined);
 const BASE_URL = (getRuntimeConfig()?.apiBaseUrl ?? import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+/** Origin used when a legacy gateway callback route is rooted at `/api` instead of `/api/v1`. */
+export const API_ORIGIN = BASE_URL.replace(/\/api\/v1$|\/api$/, '');
 
 /** true → entry (main.tsx) khởi động MSW; false/không đặt → mọi request đi ra mạng thật. */
 export const USE_MOCK = getRuntimeConfig()?.useMock ?? import.meta.env.VITE_USE_MOCK === 'true';

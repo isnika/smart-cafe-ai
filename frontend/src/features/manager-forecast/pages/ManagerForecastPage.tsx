@@ -10,13 +10,25 @@ import { Badge, Card, Skeleton } from '@/shared/ui';
 import { IngredientForecastCard } from '../components/IngredientForecastCard';
 import { ForecastLineChart } from '../components/ForecastLineChart';
 import { RestockCard } from '../components/RestockCard';
-import { useIngredientForecast, useRevenueForecast } from '../hooks/useForecasts';
+import { RevenueForecastError, useIngredientForecast, useRevenueForecast } from '../hooks/useForecasts';
 import {
   DEFAULT_HORIZON, HORIZONS, groupByTarget, ingredientBars, restockInsight, restockSuggestions,
   revenueInsight, revenueSeries, revenueTrend, toIsoDate, type Horizon, type IngredientOption,
 } from '../model';
 
-const errorMessage = (e: unknown) => (isApiError(e) ? e.message : undefined);
+const errorMessage = (e: unknown) => {
+  if (e instanceof RevenueForecastError) return e.message;
+  return isApiError(e) ? e.message : undefined;
+};
+
+const revenueErrorTitle = (e: unknown) => {
+  if (e instanceof RevenueForecastError) {
+    return e.code === 'HISTORY_INSUFFICIENT' || e.code === 'FORECAST_DATA_UNAVAILABLE'
+      ? 'Chưa đủ dữ liệu lịch sử để dự báo'
+      : 'Snapshot forecasting chưa sẵn sàng';
+  }
+  return 'Không tải được dự báo doanh thu';
+};
 
 export default function ManagerForecastPage() {
   const branchId = useAuthBranchId();
@@ -108,7 +120,7 @@ export default function ManagerForecastPage() {
                     <Skeleton className="h-56" />
                   </div>
                 ) : revenue.isError && !revenue.data ? (
-                  <SectionError title="Không tải được dự báo doanh thu" message={errorMessage(revenue.error)} onRetry={() => void revenue.refetch()} retrying={revenue.isFetching} />
+                  <SectionError title={revenueErrorTitle(revenue.error)} message={errorMessage(revenue.error)} onRetry={() => void revenue.refetch()} retrying={revenue.isFetching} />
                 ) : !hasForecast ? (
                   <SectionEmpty>Chưa có dữ liệu dự báo cho chi nhánh này</SectionEmpty>
                 ) : (
