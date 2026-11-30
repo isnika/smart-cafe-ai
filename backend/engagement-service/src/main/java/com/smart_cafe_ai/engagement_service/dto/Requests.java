@@ -1,4 +1,5 @@
 package com.smart_cafe_ai.engagement_service.dto;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import jakarta.validation.constraints.*;
@@ -30,4 +31,18 @@ public final class Requests {
     public record TokenWrite(@NotNull Platform platform,@NotBlank @Size(max=512) String token) { }
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record ReadState(@NotNull Boolean isRead) { }
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    public record InvoiceEmailWrite(
+        @JsonAlias({"eventId", "event_id"}) String eventId,
+        @JsonAlias({"userId", "user_id"}) String userId,
+        @NotBlank @Email @JsonAlias({"recipientEmail", "recipient_email"}) String recipientEmail,
+        String purpose,
+        @NotBlank String subject,
+        @NotBlank String body,
+        @JsonAlias({"attachmentFilename", "attachment_filename"}) String attachmentFilename,
+        @JsonAlias({"attachmentBase64", "attachment_base64"}) String attachmentBase64,
+        @JsonAlias({"attachmentContentType", "attachment_content_type"}) String attachmentContentType,
+        @JsonAlias({"xmlFilename", "xml_filename"}) String xmlFilename,
+        @JsonAlias({"xmlBase64", "xml_base64"}) String xmlBase64
+    ) { }
 }

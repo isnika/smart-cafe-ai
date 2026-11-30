@@ -113,7 +113,17 @@ export default function PaymentReturnPage(props: PageProps) {
       const at = paidAtText(payment.paidAt);
       return (
         <Screen tone="success" icon={<CheckCircle2 className="size-11" />} title="Thanh toán thành công"
-          actions={<>{trackLink(orderId)}{homeLink}</>}>
+          actions={
+            <>
+              {trackLink(orderId)}
+              <Link to={`${to.order(String(orderId))}#invoice`} className="block">
+                <Button variant="outline" size="lg" fullWidth tabIndex={-1}>
+                  Yêu cầu xuất hóa đơn VAT
+                </Button>
+              </Link>
+              {homeLink}
+            </>
+          }>
           <p className="font-heading text-h3 text-primary-600">{formatVnd(payment.amount)}</p>
           <p>Smart Cafe đã nhận được thanh toán cho đơn hàng của bạn.</p>
           {at && <p className="text-caption text-gray-500">Thanh toán lúc {at}</p>}

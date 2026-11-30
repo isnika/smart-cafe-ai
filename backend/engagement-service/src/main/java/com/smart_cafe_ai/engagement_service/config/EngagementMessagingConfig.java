@@ -13,7 +13,7 @@ public class EngagementMessagingConfig {
         var dlq=QueueBuilder.durable(QUEUE+".dlq").build();
         var all=new ArrayList<Declarable>(List.of(exchange,order,payment,dead,queue,dlq,BindingBuilder.bind(dlq).to(dead).with(QUEUE)));
         for(String type:List.of("order.created","order.completed","order.cancelled","order.status_changed")) all.add(BindingBuilder.bind(queue).to(order).with(type));
-        for(String type:List.of("payment.refunded","payment.failed","invoice.issued")) all.add(BindingBuilder.bind(queue).to(payment).with(type));
+        for(String type:List.of("payment.refunded","payment.failed","invoice.issued","invoice.request.created","invoice.request.need_info","invoice.request.rejected")) all.add(BindingBuilder.bind(queue).to(payment).with(type));
         return new Declarables(all);
     }
 }

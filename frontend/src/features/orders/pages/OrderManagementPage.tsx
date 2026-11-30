@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Clock,
   Eye,
+  FileText,
   Filter,
   RefreshCw,
   Search,
@@ -23,6 +24,7 @@ import {
 import { listAdminBranches } from "@/shared/api/admin";
 import { listInventory } from "@/shared/api/inventory";
 import { isAttention, statusOfItem } from "@/features/manager-inventory/model";
+import { InvoicePanel } from "@/features/cashier/components/InvoicePanel";
 import { useAuthStore } from "@/features/auth/store";
 import { useAuthBranchId } from "@/features/auth/branch-context";
 import { formatVnd, getNextStatuses, parseUtc } from "@/shared/lib";
@@ -657,6 +659,7 @@ function OrderDetailModalView({
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [showInvoice, setShowInvoice] = useState(false);
 
   const statusMutation = useMutation({
     mutationFn: (input: ChangeOrderStatusInput) => changeOrderStatus(orderId, input),
@@ -688,6 +691,9 @@ function OrderDetailModalView({
   }
 
   const order = orderQuery.data;
+  if (showInvoice) {
+    return <InvoicePanel orderId={order.id} onBack={() => setShowInvoice(false)} />;
+  }
   const createdAt = parseUtc(order.createdAt);
   const nextStatuses = getNextStatuses(order.fulfillmentType, order.status);
   const advanceTargets = nextStatuses.filter((s) => s !== "Cancelled" && s !== "Rejected");
@@ -870,7 +876,19 @@ function OrderDetailModalView({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {(order.paymentStatus === "Paid" || order.paymentStatus === "Partially_Refunded") &&
+            order.status !== "Cancelled" &&
+            order.status !== "Rejected" && (
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<FileText className="size-4" aria-hidden />}
+                onClick={() => setShowInvoice(true)}
+              >
+                Xem / Xuất hóa đơn điện tử
+              </Button>
+            )}
           <Button variant="outline" size="sm" onClick={onClose}>
             Đóng
           </Button>

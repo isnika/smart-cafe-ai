@@ -21,10 +21,16 @@ public class EngagementController {
     private final VoucherService vouchers;
     private final ReviewService reviews;
     private final CustomerNotificationService notifications;
+    private final NotificationService emailNotifications;
     private final OrderBenefitService benefits;
-    public EngagementController(Access access,LoyaltyService loyalty,VoucherService vouchers,ReviewService reviews,CustomerNotificationService notifications,OrderBenefitService benefits) {
+    public EngagementController(Access access,LoyaltyService loyalty,VoucherService vouchers,ReviewService reviews,CustomerNotificationService notifications,NotificationService emailNotifications,OrderBenefitService benefits) {
         this.access=access; this.loyalty=loyalty; this.vouchers=vouchers; this.reviews=reviews; this.notifications=notifications;
-        this.benefits=benefits;
+        this.emailNotifications=emailNotifications; this.benefits=benefits;
+    }
+    @PostMapping("/internal/notifications/invoice-email")
+    public ApiResponse sendInvoiceEmail(@Valid @RequestBody InvoiceEmailWrite body,HttpServletRequest req) {
+        access.internal(req);
+        return ApiResponse.ok(emailNotifications.sendInvoiceEmail(body));
     }
     @PostMapping("/internal/benefits/reverse")
     public ApiResponse reverseBenefits(@Valid @RequestBody ReverseBenefits body,HttpServletRequest req) {

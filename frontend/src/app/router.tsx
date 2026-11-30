@@ -36,6 +36,11 @@ import ManagerForecastPage from "@/features/manager-forecast/pages/ManagerForeca
 import StaffDashboardPage from "@/features/staff-dashboard/pages/StaffDashboardPage";
 import StaffCheckinPage from "@/features/staff-checkin/pages/StaffCheckinPage";
 import StaffTablesPage from "@/features/staff-tables/pages/StaffTablesPage";
+import CashierVatInvoicesPage from "@/features/invoices/pages/CashierVatInvoicesPage";
+import {
+  AdminVatInvoicesPage,
+  ManagerVatInvoicesPage,
+} from "@/features/invoices/pages/ManagerAdminVatInvoicesPage";
 import { AdminDashboardPage, AdminBranchesPage, AdminTablesPage, AdminUsersPage, AdminProductsPage, AdminCategoriesPage, AdminBranchMenusPage } from "@/features/admin/pages/AdminPages";
 import { AdminRevenuePage } from "@/features/admin/pages/AdminRevenuePage";
 import { StaffLeavePage, ManagerLeavePage } from "@/features/workforce/LeavePages";
@@ -125,6 +130,7 @@ export const routes: RouteObject[] = [
             element: <StaffDashboardPage />,
           },
           { path: PATHS.staffQueue, element: <OrderQueuePage /> },
+          { path: PATHS.staffInvoices, element: <CashierVatInvoicesPage /> },
           { path: PATHS.staffOrder, element: <OrderDetailPage /> },
           { path: PATHS.staffCheckin, element: <StaffCheckinPage /> },
           { path: PATHS.staffLeave, element: <StaffLeavePage /> },
@@ -141,6 +147,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: PATHS.manager, element: <ManagerDashboardPage /> },
           { path: PATHS.managerOrders, element: <OrderManagementPage /> },
+          { path: PATHS.managerInvoices, element: <ManagerVatInvoicesPage /> },
           { path: PATHS.managerReviews, element: <ReviewModerationPage /> },
           { path: PATHS.managerInventory, element: <InventoryPage /> },
           { path: PATHS.managerIngredients, element: <IngredientsPage /> },
@@ -161,6 +168,7 @@ export const routes: RouteObject[] = [
           { path: PATHS.admin, element: <AdminDashboardPage /> },
           { path: PATHS.adminRevenue, element: <AdminRevenuePage /> },
           { path: PATHS.adminOrders, element: <OrderManagementPage /> },
+          { path: PATHS.adminInvoices, element: <AdminVatInvoicesPage /> },
           { path: PATHS.adminReviews, element: <ReviewModerationPage /> },
           { path: PATHS.adminBranches, element: <AdminBranchesPage /> },
           { path: PATHS.adminTables, element: <AdminTablesPage /> },

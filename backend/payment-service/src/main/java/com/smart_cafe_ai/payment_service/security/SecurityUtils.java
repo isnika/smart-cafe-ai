@@ -13,8 +13,18 @@ public class SecurityUtils {
 
     public static String getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof String) {
-            return (String) authentication.getPrincipal();
+        if (authentication != null && authentication.getPrincipal() instanceof String principal) {
+            if (!"anonymousUser".equalsIgnoreCase(principal) && !principal.isBlank()) {
+                return principal;
+            }
+        }
+        return null;
+    }
+
+    public static String getCurrentToken() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getCredentials() instanceof String token && !token.isBlank()) {
+            return token;
         }
         return null;
     }
@@ -32,5 +42,37 @@ public class SecurityUtils {
     public static boolean hasRole(String role) {
         String targetRole = role.toUpperCase().startsWith("ROLE_") ? role.toUpperCase() : "ROLE_" + role.toUpperCase();
         return getCurrentRoles().contains(targetRole);
+    }
+
+    public static boolean isAdmin() {
+        return hasRole("ADMIN");
+    }
+
+    public static boolean isManager() {
+        return hasRole("MANAGER");
+    }
+
+    /**
+     * Thu ngân được phép xử lý phát hành hóa đơn VAT (CASHIER hoặc STAFF quầy).
+     * Manager và Admin chỉ được giám sát/thống kê theo đúng phân tách nhiệm vụ.
+     */
+    public static boolean isCashierOperator() {
+        if (isAdmin() || isManager() || hasRole("BARISTA")) {
+            return false;
+        }
+        return hasRole("CASHIER") || hasRole("STAFF");
+    }
+
+    public static boolean isInternalViewer() {
+        return isCashierOperator() || isManager() || isAdmin();
+    }
+
+    public static String primaryRoleLabel() {
+        if (isAdmin()) return "ADMIN";
+        if (isManager()) return "MANAGER";
+        if (hasRole("CASHIER")) return "CASHIER";
+        if (hasRole("STAFF")) return "CASHIER";
+        if (hasRole("CUSTOMER")) return "CUSTOMER";
+        return "GUEST";
     }
 }

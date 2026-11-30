@@ -2,7 +2,7 @@ import { http as mswHttp, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, configureHttp } from './http';
-import { createPayment, getPaymentById, toPayResult } from './payment';
+import { createPayment, ensureIssuedInvoice, getInvoiceByOrder, getPaymentById, toPayResult } from './payment';
 
 // Chạy với VITE_API_BASE_URL=http://localhost/api (vite.config.ts → test.env)
 const U = (p: string) => `http://localhost/api${p}`;
@@ -111,5 +111,95 @@ describe('toPayResult', () => {
     expect(r.allocations).toEqual([]);
     expect(r.redirectUrl).toBe('https://m/x');
     expect(r.payment).toMatchObject({ id: 7, paymentMethod: 'Momo', amount: 1000 });
+  });
+});
+
+describe('Invoices API (GET /invoices?order_id=, POST /invoices, POST /invoices/{id}/issue)', () => {
+  const wireInvoice = {
+    id: 15,
+    order_id: 42,
+    invoice_number: 'INV202611300015',
+    symbol: '1C26TAA',
+    template_code: '1/001',
+    buyer_name: 'Khách lẻ',
+    subtotal_amount: '78704',
+    vat_rate: '8.00',
+    vat_amount: '6296',
+    total_amount: '85000',
+    gross_amount: '95000',
+    discount_amount: '10000',
+    delivery_fee: '0',
+    lookup_code: 'ABCD1234',
+    pdf_url: '/api/v1/invoices/15/pdf',
+    status: 'Issued',
+    payment_id: 9,
+    payment_method: 'VNPay',
+    payment_status: 'Success',
+    paid_at: '2026-11-30T09:00:00Z',
+    issued_at: '2026-11-30T09:00:02Z',
+    created_at: '2026-11-30T09:00:01Z',
+    orders: [{ id: 42, order_code: 'SC000042' }],
+    items: [
+      { id: 1, invoice_id: 15, line_no: 1, description: 'Cà phê sữa đá (Size L)', unit: 'Món', quantity: '2', unit_price: '47500', amount: '95000', vat_rate: '8.00' },
+    ],
+  };
+
+  it('getInvoiceByOrder gọi GET /invoices?order_id=... và map đủ trường đối chiếu', async () => {
+    let seenUrl = '';
+    server.use(
+      mswHttp.get(U('/invoices'), ({ request }) => {
+        seenUrl = request.url;
+        return envelope([wireInvoice]);
+      }),
+    );
+
+    const inv = await getInvoiceByOrder(42);
+    expect(seenUrl).toBe('http://localhost/api/invoices?order_id=42');
+    expect(inv).toMatchObject({
+      id: 15,
+      invoiceNumber: 'INV202611300015',
+      buyerName: 'Khách lẻ',
+      status: 'Issued',
+      paymentId: 9,
+      paymentMethod: 'VNPay',
+      paymentStatus: 'Success',
+      grossAmount: 95_000,
+      discountAmount: 10_000,
+      totalAmount: 85_000,
+      orders: [{ id: 42, orderCode: 'SC000042' }],
+    });
+    expect(inv.items).toEqual([
+      expect.objectContaining({ id: 1, invoiceId: 15, quantity: 2, unitPrice: 47_500, amount: 95_000 }),
+    ]);
+  });
+
+  it('getInvoiceByOrder ném 404 INVOICE_NOT_FOUND khi danh sách rỗng', async () => {
+    server.use(mswHttp.get(U('/invoices'), () => envelope([])));
+    const err = await getInvoiceByOrder(42).catch((x: unknown) => x);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 404, code: 'INVOICE_NOT_FOUND' });
+  });
+
+  it('ensureIssuedInvoice chống tạo trùng: gặp 409 INVOICE_ALREADY_EXISTS thì tra theo đơn rồi issue nếu còn Requested', async () => {
+    const calls: string[] = [];
+    server.use(
+      mswHttp.post(U('/invoices'), () => {
+        calls.push('POST /invoices');
+        return errorEnvelope(409, 'INVOICE_ALREADY_EXISTS', 'Đơn đã có hóa đơn');
+      }),
+      mswHttp.get(U('/invoices'), () => {
+        calls.push('GET /invoices');
+        return envelope([{ ...wireInvoice, status: 'Requested', invoice_number: null, lookup_code: null }]);
+      }),
+      mswHttp.post(U('/invoices/15/issue'), () => {
+        calls.push('POST /invoices/15/issue');
+        return envelope(wireInvoice);
+      }),
+    );
+
+    const issued = await ensureIssuedInvoice(42);
+    expect(calls).toEqual(['POST /invoices', 'GET /invoices', 'POST /invoices/15/issue']);
+    expect(issued.status).toBe('Issued');
+    expect(issued.invoiceNumber).toBe('INV202611300015');
   });
 });

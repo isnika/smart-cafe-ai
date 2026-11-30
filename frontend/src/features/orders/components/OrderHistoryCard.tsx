@@ -94,7 +94,20 @@ export function OrderHistoryCard({ order, now }: Props) {
           <Badge tone={PAYMENT_TONE[order.paymentStatus]} aria-label="Trạng thái thanh toán">
             {PAYMENT_STATUS_LABEL[order.paymentStatus]}
           </Badge>
-          {order.status === 'Completed' && <ReviewLink order={order} />}
+          <div className="flex items-center gap-2">
+            {(order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially_Refunded') &&
+              order.status !== 'Cancelled' &&
+              order.status !== 'Rejected' && (
+                <Link
+                  to={`${to.order(String(order.id))}#invoice`}
+                  aria-label={`Hóa đơn đơn #${order.orderCode}`}
+                  className="relative z-10 rounded-full border border-gray-300 bg-white px-3.5 py-1.5 text-body font-semibold text-gray-800 hover:bg-gray-50"
+                >
+                  Hóa đơn
+                </Link>
+              )}
+            {order.status === 'Completed' && <ReviewLink order={order} />}
+          </div>
         </div>
       </div>
     </Card>

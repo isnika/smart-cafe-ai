@@ -5,7 +5,11 @@ import type {
   CloseCashierShiftInput,
   CreateRefundInput,
   InvoiceDetail,
+  InvoiceItem,
+  InvoiceOrderRef,
+  InvoiceRelationType,
   InvoiceRequestInput,
+  InvoiceStatus,
   OpenCashierShiftInput,
   Invoice,
   Payment,
@@ -18,8 +22,10 @@ import type {
   SimulatePaymentInput,
 } from '@/shared/types';
 import { HEADER_IDEMPOTENCY_KEY } from './guest';
-import { http } from './http';
+import { ApiError, http, isApiError } from './http';
 import { useAuthStore } from '@/features/auth/store';
+
+export const DEFAULT_RETAIL_BUYER_NAME = 'Khách lẻ';
 
 const P = '/payment';
 
@@ -207,20 +213,185 @@ export const simulatePayment = (id: number, input: SimulatePaymentInput, opts?: 
   http.post<PayResult>(`${P}/payments/${id}/simulate`, input, callOptions(opts));
 
 /**
- * Hóa đơn điện tử của giao dịch thanh toán thành công của đơn. Chỉ đọc: không bao giờ tạo hóa đơn mới
- * (hóa đơn được phát hành đúng 1 lần cùng giao dịch). 404 ORDER_NOT_FOUND | INVOICE_NOT_FOUND,
- * 409 PAYMENT_NOT_COMPLETED khi đơn chưa có giao dịch thành công.
+ * Mapper hóa đơn điện tử từ response BE (`InvoiceResponse`) sang `InvoiceDetail` trên FE.
+ * Chuyển đổi an toàn DECIMAL dạng chuỗi → number, đồng bộ cả thông tin đối chiếu thanh toán và đơn hàng.
  */
-export const getInvoiceByOrder = (orderId: number, signal?: AbortSignal) =>
-  http.get<InvoiceDetail>(`${P}/invoices`, { query: { orderId }, signal });
+export function toInvoiceDetail(raw: unknown): InvoiceDetail {
+  const r: Loose = isRecord(raw) ? raw : {};
+  const id = numOr0(r.id);
+  const totalAmount = numOr0(r.totalAmount);
+  const vatRate = num(r.vatRate) ?? 8;
+  const vatAmount = num(r.vatAmount) ?? Math.round(totalAmount - totalAmount / (1 + vatRate / 100));
+  const subtotalAmount = num(r.subtotalAmount) ?? Math.max(0, totalAmount - vatAmount);
 
-export const listMyInvoices = (page = 1, size = 20, signal?: AbortSignal) =>
-  http.get<InvoiceDetail[]>('/invoices/me', { query: { page, size }, signal });
-export const requestInvoice = (input: InvoiceRequestInput & { orderId: number }) =>
-  http.post<InvoiceDetail>('/invoices', input, { snake: true });
+  const rawOrders = Array.isArray(r.orders) ? r.orders : [];
+  let orders: InvoiceOrderRef[] = rawOrders
+    .filter(isRecord)
+    .map((o) => {
+      const oId = numOr0(o.id ?? o.orderId);
+      return { id: oId, orderCode: str(o.orderCode) ?? String(oId) };
+    });
+  if (orders.length === 0) {
+    const singleOrderId = num(r.orderId);
+    if (singleOrderId !== null) {
+      orders = [{ id: singleOrderId, orderCode: str(r.orderCode) ?? String(singleOrderId) }];
+    }
+  }
+
+  const rawItems = Array.isArray(r.items) ? r.items : [];
+  const items: InvoiceItem[] = rawItems.filter(isRecord).map((it, idx) => {
+    const lineNo = num(it.lineNo) ?? idx + 1;
+    const quantity = num(it.quantity) ?? 1;
+    const unitPrice = numOr0(it.unitPrice);
+    const amount = num(it.amount) ?? unitPrice * quantity;
+    return {
+      id: num(it.id) ?? lineNo,
+      invoiceId: num(it.invoiceId) ?? id,
+      lineNo,
+      description: str(it.description) ?? 'Đồ uống',
+      unit: str(it.unit),
+      quantity,
+      unitPrice,
+      amount,
+      vatRate: num(it.vatRate) ?? vatRate,
+    };
+  });
+
+  const grossFallback = items.length > 0 ? items.reduce((s, it) => s + it.amount, 0) : totalAmount;
+
+  return {
+    id,
+    invoiceNumber: str(r.invoiceNumber),
+    symbol: str(r.symbol) ?? '1C26TAA',
+    templateCode: str(r.templateCode) ?? '1/001',
+    buyerName: str(r.buyerName) ?? DEFAULT_RETAIL_BUYER_NAME,
+    buyerTaxCode: str(r.buyerTaxCode),
+    buyerAddress: str(r.buyerAddress),
+    email: str(r.email),
+    subtotalAmount,
+    vatRate,
+    vatAmount,
+    totalAmount,
+    lookupCode: str(r.lookupCode),
+    pdfUrl: str(r.pdfUrl),
+    status: (str(r.status) as InvoiceStatus | null) ?? 'Requested',
+    relatedInvoiceId: num(r.relatedInvoiceId),
+    relationType: (str(r.relationType) as InvoiceRelationType | null) ?? null,
+    issuedAt: str(r.issuedAt),
+    createdAt: str(r.createdAt) ?? '',
+    paymentId: numOr0(r.paymentId),
+    paymentMethod: ((str(r.paymentMethod) ?? 'Cash') as PaymentMethod),
+    paymentStatus: ((str(r.paymentStatus) ?? 'Success') as PaymentGatewayStatus),
+    paidAt: str(r.paidAt) ?? str(r.issuedAt) ?? str(r.createdAt) ?? '',
+    orders,
+    items,
+    grossAmount: num(r.grossAmount) ?? grossFallback,
+    discountAmount: numOr0(r.discountAmount),
+    deliveryFee: numOr0(r.deliveryFee),
+  };
+}
+
+/**
+ * Tra cứu hóa đơn điện tử của đơn hàng qua `GET /invoices?order_id={orderId}`.
+ * Chỉ đọc: không bao giờ tự tạo hóa đơn hay giao dịch mới.
+ * 400 VALIDATION_ERROR, 404 ORDER_NOT_FOUND | INVOICE_NOT_FOUND, 409 PAYMENT_NOT_COMPLETED.
+ */
+export async function getInvoiceByOrder(orderId: number, signal?: AbortSignal): Promise<InvoiceDetail> {
+  const raw = await http.get<unknown>('/invoices', {
+    query: { order_id: orderId },
+    ...(signal ? { signal } : {}),
+  });
+  const rows = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.items) ? raw.items : isRecord(raw) ? [raw] : [];
+  if (rows.length === 0) {
+    throw new ApiError(404, { code: 'INVOICE_NOT_FOUND', message: `Đơn hàng #${orderId} chưa có hóa đơn điện tử` });
+  }
+  return toInvoiceDetail(rows[0]);
+}
+
+export const getInvoiceById = async (id: number, signal?: AbortSignal): Promise<InvoiceDetail> =>
+  toInvoiceDetail(await http.get<unknown>(`/invoices/${id}`, signal ? { signal } : {}));
+
+export interface ListInvoicesInput {
+  status?: InvoiceStatus;
+  orderId?: number;
+  page?: number;
+  size?: number;
+  signal?: AbortSignal;
+}
+
+export async function listInvoices(input: ListInvoicesInput = {}): Promise<InvoiceDetail[]> {
+  const raw = await http.get<unknown>('/invoices', {
+    query: { status: input.status, order_id: input.orderId, page: input.page, size: input.size },
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  const rows = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.items) ? raw.items : [];
+  return rows.map((row) => toInvoiceDetail(row));
+}
+
+export async function listMyInvoices(page = 1, size = 20, signal?: AbortSignal): Promise<InvoiceDetail[]> {
+  const raw = await http.get<unknown>('/invoices/me', { query: { page, size }, ...(signal ? { signal } : {}) });
+  const rows = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.items) ? raw.items : [];
+  return rows.map((row) => toInvoiceDetail(row));
+}
+
+/** Tạo yêu cầu hóa đơn (`POST /invoices` -> `Requested`). Mặc định "Khách lẻ" nếu không truyền `buyerName`. */
+export async function requestInvoice(
+  input: Partial<InvoiceRequestInput> & { orderId: number },
+  signal?: AbortSignal,
+): Promise<InvoiceDetail> {
+  const buyerName = input.buyerName !== undefined ? input.buyerName.trim() || DEFAULT_RETAIL_BUYER_NAME : DEFAULT_RETAIL_BUYER_NAME;
+  const buyerTaxCode = input.buyerTaxCode?.trim() || undefined;
+  const buyerAddress = input.buyerAddress?.trim() || undefined;
+  const email = input.email?.trim() || undefined;
+  const raw = await http.post<unknown>(
+    '/invoices',
+    {
+      orderId: input.orderId,
+      buyerName,
+      ...(buyerTaxCode ? { buyerTaxCode } : {}),
+      ...(buyerAddress ? { buyerAddress } : {}),
+      ...(email ? { email } : {}),
+    },
+    { snake: true, ...(signal ? { signal } : {}) },
+  );
+  return toInvoiceDetail(raw);
+}
+
+/** Phát hành hóa đơn điện tử (`POST /invoices/{id}/issue` -> `Issued`). Idempotent khi đã `Issued`. */
+export async function issueInvoice(id: number, signal?: AbortSignal): Promise<InvoiceDetail> {
+  return toInvoiceDetail(await http.post<unknown>(`/invoices/${id}/issue`, undefined, signal ? { signal } : {}));
+}
+
+/**
+ * Tạo rồi phát hành hóa đơn cho đơn đã thanh toán thành công (chống tạo trùng):
+ *  - Gọi `POST /invoices` (mặc định "Khách lẻ" nếu không nhập thông tin người mua).
+ *  - Nếu đơn đã có hóa đơn active (`409 INVOICE_ALREADY_EXISTS`), tra lại qua `GET /invoices?order_id=...`.
+ *  - Nếu hóa đơn đang ở trạng thái `Requested`, gọi `POST /invoices/{id}/issue` để phát hành.
+ */
+export async function ensureIssuedInvoice(
+  orderId: number,
+  buyer?: Partial<InvoiceRequestInput>,
+  signal?: AbortSignal,
+): Promise<InvoiceDetail> {
+  let invoice: InvoiceDetail;
+  try {
+    invoice = await requestInvoice({ orderId, ...buyer }, signal);
+  } catch (e) {
+    if (isApiError(e) && (e.status === 409 || e.code === 'INVOICE_ALREADY_EXISTS')) {
+      invoice = await getInvoiceByOrder(orderId, signal);
+    } else {
+      throw e;
+    }
+  }
+  if (invoice.status === 'Issued') return invoice;
+  return issueInvoice(invoice.id, signal);
+}
+
 export const downloadInvoice = async (id: number, signal?: AbortSignal): Promise<Blob> => {
   const token = useAuthStore.getState().accessToken;
-  const response = await fetch(`${(import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')}/invoices/${id}/pdf`, {
+  const runtimeBase = typeof window !== 'undefined' ? window.__SMART_CAFE_CONFIG__?.apiBaseUrl : undefined;
+  const baseUrl = (runtimeBase ?? import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/invoices/${id}/pdf`, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     signal,
   });

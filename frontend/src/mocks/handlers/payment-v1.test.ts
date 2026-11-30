@@ -336,3 +336,60 @@ describe('Trạng thái giao dịch qua IPN giả có sẵn (POST /payment/payme
     expect((await paymentApi.getPaymentById(id)).payment.status).toBe('Pending');
   });
 });
+
+describe('Luồng hóa đơn điện tử v1 (/invoices)', () => {
+  it('đơn Online không nhập thông tin công ty → khi cổng chốt Success tự có hóa đơn Issued "Khách lẻ" tra được qua GET /invoices?order_id=', async () => {
+    const order = await placeOnlineOrder(A);
+    const created = await paymentApi.createPayment(payInput(order), { idempotencyKey: key() });
+    await paymentApi.simulatePayment(created.payment.id, { result: 'success' });
+
+    as(STAFF);
+    const inv = await paymentApi.getInvoiceByOrder(order.id);
+    expect(inv).toMatchObject({
+      status: 'Issued',
+      buyerName: 'Khách lẻ',
+      buyerTaxCode: null,
+      paymentId: created.payment.id,
+      paymentMethod: 'VNPay',
+      paymentStatus: 'Success',
+      totalAmount: order.finalAmount,
+      orders: [{ id: order.id, orderCode: order.orderCode }],
+    });
+    expect(inv.invoiceNumber).toMatch(/^SC-/);
+  });
+
+  it('khách Online yêu cầu xuất hóa đơn VAT lúc checkout (POST /invoices -> Requested) → cổng chốt Success tự chuyển sang Issued giữ nguyên MST công ty', async () => {
+    const order = await placeOnlineOrder(A);
+    const created = await paymentApi.createPayment(payInput(order), { idempotencyKey: key() });
+    const reqInv = await paymentApi.requestInvoice({
+      orderId: order.id,
+      buyerName: 'Công ty TNHH Smart Cafe',
+      buyerTaxCode: '0109988776',
+      buyerAddress: '123 Nguyễn Trãi, Hà Nội',
+      email: 'ketoan@smartcafe.vn',
+    });
+    expect(reqInv.status).toBe('Requested');
+
+    // Chống tạo trùng: POST lại cho cùng đơn trả 409 INVOICE_ALREADY_EXISTS
+    await expectApiError(
+      paymentApi.requestInvoice({ orderId: order.id, buyerName: 'Khác' }),
+      409,
+      'INVOICE_ALREADY_EXISTS',
+    );
+
+    await paymentApi.simulatePayment(created.payment.id, { result: 'success' });
+
+    // Không phát sinh hóa đơn thứ 2, hóa đơn Requested ban đầu được nâng lên Issued
+    expect(db.invoices.filter((r) => r.orderIds.includes(order.id))).toHaveLength(1);
+    const mine = await paymentApi.listMyInvoices();
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({
+      id: reqInv.id,
+      status: 'Issued',
+      buyerName: 'Công ty TNHH Smart Cafe',
+      buyerTaxCode: '0109988776',
+      email: 'ketoan@smartcafe.vn',
+      paymentMethod: 'VNPay',
+    });
+  });
+});

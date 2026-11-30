@@ -33,6 +33,9 @@ public class Payment {
     @Column(name = "branch_id", nullable = false)
     private Integer branchId;
 
+    @Column(name = "table_session_id")
+    private Long tableSessionId;
+
     @Column(name = "cashier_shift_id")
     private Integer cashierShiftId;
 

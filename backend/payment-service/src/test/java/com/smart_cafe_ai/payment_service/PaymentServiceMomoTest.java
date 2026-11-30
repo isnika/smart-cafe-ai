@@ -5,12 +5,14 @@ import com.smart_cafe_ai.payment_service.client.OrderClient;
 import com.smart_cafe_ai.payment_service.client.StoreClient;
 import com.smart_cafe_ai.payment_service.dto.payment.PaymentResponse;
 import com.smart_cafe_ai.payment_service.entity.Payment;
+import com.smart_cafe_ai.payment_service.entity.PaymentOrderAllocation;
 import com.smart_cafe_ai.payment_service.enums.PaymentMethod;
 import com.smart_cafe_ai.payment_service.enums.PaymentStatus;
 import com.smart_cafe_ai.payment_service.repository.CashierShiftRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentGatewayLogRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentOrderAllocationRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentRepository;
+import com.smart_cafe_ai.payment_service.service.InvoiceService;
 import com.smart_cafe_ai.payment_service.service.OutboxService;
 import com.smart_cafe_ai.payment_service.service.impl.PaymentServiceImpl;
 import com.smart_cafe_ai.payment_service.util.MomoUtil;
@@ -44,6 +46,8 @@ public class PaymentServiceMomoTest {
     private PaymentGatewayLogRepository gatewayLogRepository;
     @Mock
     private CashierShiftRepository cashierShiftRepository;
+    @Mock
+    private InvoiceService invoiceService;
     @Mock
     private OutboxService outboxService;
     @Mock
@@ -80,7 +84,10 @@ public class PaymentServiceMomoTest {
                 .amount(new BigDecimal("50000"))
                 .status(PaymentStatus.Pending)
                 .paymentMethod(PaymentMethod.Momo)
-                .allocations(new java.util.ArrayList<>())
+                .createdBy("usr_cust_01")
+                .allocations(new java.util.ArrayList<>(java.util.List.of(
+                        PaymentOrderAllocation.builder().id(1L).orderId(5001L).allocatedAmount(new BigDecimal("50000")).build()
+                )))
                 .build();
 
         when(paymentRepository.findById(1005L)).thenReturn(Optional.of(mockPayment));
@@ -124,6 +131,7 @@ public class PaymentServiceMomoTest {
         assertEquals(PaymentStatus.Success, mockPayment.getStatus());
         assertEquals("99998888", mockPayment.getTransactionId());
         verify(outboxService, times(1)).recordEvent(eq("Payment"), eq("1005"), eq("PaymentSucceeded"), any());
+        verify(invoiceService, never()).ensureIssuedForOrder(any(), any());
     }
 
     @Test
@@ -194,5 +202,54 @@ public class PaymentServiceMomoTest {
         assertEquals(PaymentStatus.Success, response.getStatus());
         assertEquals("12345678", response.getTransactionId());
         verify(outboxService, times(1)).recordEvent(eq("Payment"), eq("1006"), eq("PaymentSucceeded"), any());
+    }
+
+    @Test
+    @DisplayName("getPayments - Khách hàng xem được giao dịch của chính đơn mình khi truyền order_id")
+    void testGetPayments_CustomerOwnOrder_Allowed() {
+        Payment p = Payment.builder()
+                .id(2001L)
+                .branchId(1)
+                .amount(new BigDecimal("67000"))
+                .status(PaymentStatus.Success)
+                .paymentMethod(PaymentMethod.VNPay)
+                .createdBy("usr_cust_14")
+                .allocations(new java.util.ArrayList<>(java.util.List.of(
+                        PaymentOrderAllocation.builder().id(10L).orderId(14L).allocatedAmount(new BigDecimal("67000")).build()
+                )))
+                .build();
+
+        when(paymentRepository.findByOrderId(14L)).thenReturn(java.util.List.of(p));
+        when(paymentRepository.searchPayments(isNull(), isNull(), eq(14L), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(p)));
+
+        var page = paymentService.getPayments(
+                null,
+                14L,
+                null,
+                "usr_cust_14",
+                false,
+                org.springframework.data.domain.PageRequest.of(0, 20)
+        );
+
+        assertEquals(1, page.getTotalElements());
+        assertEquals(2001L, page.getContent().get(0).getId());
+    }
+
+    @Test
+    @DisplayName("getPayments - Khách hàng không truyền order_id bị từ chối 403 FORBIDDEN")
+    void testGetPayments_CustomerWithoutOrderId_Forbidden() {
+        var ex = assertThrows(
+                com.smart_cafe_ai.payment_service.exception.BusinessException.class,
+                () -> paymentService.getPayments(
+                        null,
+                        null,
+                        null,
+                        "usr_cust_14",
+                        false,
+                        org.springframework.data.domain.PageRequest.of(0, 20)
+                )
+        );
+        assertEquals("FORBIDDEN", ex.getErrorCode());
     }
 }

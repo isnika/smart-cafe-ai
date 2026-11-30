@@ -60,6 +60,33 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/payments/, '/api/v1/payments'),
       },
+      '/invoices': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: true,
+        bypass: (req) => req.headers.accept?.includes('text/html') ? req.url : undefined,
+        rewrite: (path) => path.replace(/^\/invoices/, '/api/v1/invoices'),
+      },
+      '/invoice-requests': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: true,
+        bypass: (req) => req.headers.accept?.includes('text/html') ? req.url : undefined,
+        rewrite: (path) => path.replace(/^\/invoice-requests/, '/api/v1/invoice-requests'),
+      },
+      '/invoice-providers': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/invoice-providers/, '/api/v1/invoice-providers'),
+      },
+      '/cashier-shifts': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/cashier-shifts/, '/api/v1/cashier-shifts'),
+      },
+      '/refunds': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/refunds/, '/api/v1/refunds'),
+      },
       '/notifications': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
         changeOrigin: true,

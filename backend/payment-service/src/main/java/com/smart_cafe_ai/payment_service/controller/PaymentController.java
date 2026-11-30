@@ -5,6 +5,8 @@ import com.smart_cafe_ai.payment_service.dto.PageMeta;
 import com.smart_cafe_ai.payment_service.dto.payment.ConfirmCashRequest;
 import com.smart_cafe_ai.payment_service.dto.payment.CreatePaymentRequest;
 import com.smart_cafe_ai.payment_service.dto.payment.PaymentResponse;
+import com.smart_cafe_ai.payment_service.enums.PaymentStatus;
+import com.smart_cafe_ai.payment_service.exception.BusinessException;
 import com.smart_cafe_ai.payment_service.security.SecurityUtils;
 import com.smart_cafe_ai.payment_service.service.PaymentService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,15 +86,38 @@ public class PaymentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<java.util.List<PaymentResponse>>> getPayments(
-            @RequestParam(value = "branch_id", required = false) Integer branchId,
+            @RequestParam(value = "branch_id", required = false) Integer branchIdSnake,
+            @RequestParam(value = "branchId", required = false) Integer branchIdCamel,
+            @RequestParam(value = "order_id", required = false) Long orderIdSnake,
+            @RequestParam(value = "orderId", required = false) Long orderIdCamel,
+            @RequestParam(value = "status", required = false) PaymentStatus status,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "20") int size
     ) {
+        Integer branchId = branchIdSnake != null ? branchIdSnake : branchIdCamel;
+        Long orderId = orderIdSnake != null ? orderIdSnake : orderIdCamel;
+        boolean isStaff = SecurityUtils.hasRole("STAFF")
+                || SecurityUtils.hasRole("CASHIER")
+                || SecurityUtils.hasRole("MANAGER")
+                || SecurityUtils.hasRole("ADMIN");
+        String currentUserId = SecurityUtils.getCurrentUserId();
+
+        if (orderId == null) {
+            if (!isStaff) {
+                throw new BusinessException("FORBIDDEN", "Bạn không có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
+            }
+        } else if (!isStaff && currentUserId == null) {
+            throw new BusinessException("UNAUTHORIZED", "Vui lòng đăng nhập để tra cứu giao dịch thanh toán", HttpStatus.UNAUTHORIZED);
+        }
+
         int pageIndex = Math.max(0, page - 1);
         Page<PaymentResponse> pageResult = paymentService.getPayments(
                 branchId,
+                orderId,
+                status,
+                currentUserId,
+                isStaff,
                 PageRequest.of(pageIndex, size, Sort.by(Sort.Direction.DESC, "createdAt"))
         );
 

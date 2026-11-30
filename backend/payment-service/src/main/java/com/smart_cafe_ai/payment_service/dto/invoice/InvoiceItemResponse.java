@@ -12,11 +12,16 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Builder
 public class InvoiceItemResponse {
+    private Long id;
+    private Long invoiceId;
     private Integer lineNo;
+    private Integer productId;
     private String description;
     private String unit;
     private BigDecimal quantity;
     private BigDecimal unitPrice;
+    private BigDecimal subtotalAmount;
     private BigDecimal amount;
     private BigDecimal vatRate;
+    private BigDecimal vatAmount;
 }

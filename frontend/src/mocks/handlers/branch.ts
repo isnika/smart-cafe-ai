@@ -15,6 +15,21 @@ export const MOCK_BRANCH: Branch = {
   status: 'Active',
 };
 
+export const MOCK_BRANCHES: Branch[] = [
+  MOCK_BRANCH,
+  {
+    id: 2,
+    code: 'SC-Q3',
+    name: 'Smart Café Quận 3',
+    address: '45 Võ Văn Tần, Quận 3, TP. HCM',
+    timezone: 'Asia/Ho_Chi_Minh',
+    acceptsOnlineOrders: true,
+    deliveryRadiusKm: 5,
+    deliveryFee: DELIVERY_FEE,
+    status: 'Active',
+  },
+];
+
 export const branchHandlers = [
   // GET /store/branches/:id  (công khai) – FE cần deliveryFee để hiển thị phí giao hàng
   http.get(

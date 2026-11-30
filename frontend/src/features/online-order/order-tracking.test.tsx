@@ -364,3 +364,99 @@ describe('loading / error', () => {
     expect(screen.queryByText('#ORD-0042')).toBeNull();
   });
 });
+
+describe('Hóa đơn điện tử trên trang chi tiết đơn đã thanh toán', () => {
+  it('đơn Completed + Paid → khách gửi Yêu cầu xuất hóa đơn VAT (POST /invoice-requests) và nhận trạng thái Chờ thu ngân xử lý (PENDING)', async () => {
+    mockApi(
+      wireOrder({ status: 'Completed', payment_status: 'Paid', completed_at: '2026-11-07T04:20:00Z' }),
+      [h('Pending', '2026-11-07T03:30:00Z'), h('Completed', '2026-11-07T04:20:00Z')],
+    );
+    let submitted = false;
+    const reqWire = {
+      id: 1,
+      request_code: 'IR-20261130-0001',
+      payment_id: 77,
+      branch_id: 1,
+      branch_name: 'Smart Café Q1',
+      order_ids: [42],
+      order_codes: ['ORD-0042'],
+      company_name: 'CÔNG TY TNHH SAO VIỆT',
+      tax_code: '0312345678',
+      company_address: '123 Lê Lợi, Quận 1, TP. HCM',
+      email: 'ketoan@saoviet.vn',
+      subtotal_amount: 97222,
+      tax_amount: 7778,
+      total_amount: 105000,
+      items: [],
+      status: 'PENDING',
+      email_status: 'NOT_SENT',
+      requested_at: '2026-11-30T10:20:00Z',
+      created_at: '2026-11-30T10:20:00Z',
+      version: 0,
+      histories: [
+        {
+          id: 1,
+          invoice_request_id: 1,
+          previous_status: null,
+          new_status: 'PENDING',
+          action: 'SUBMITTED',
+          changed_by: 'u-customer',
+          reason: 'Khách hàng gửi yêu cầu xuất hóa đơn điện tử VAT',
+          created_at: '2026-11-30T10:20:00Z',
+        },
+      ],
+    };
+    server.use(
+      mswHttp.get(U('/invoice-requests/preview'), () =>
+        envelope({
+          payment_id: 77,
+          payment_status: 'Success',
+          branch_id: 1,
+          branch_name: 'Smart Café Q1',
+          seller_name: 'CÔNG TY TNHH SMART CAFÉ AI VIỆT NAM',
+          seller_tax_code: '0318889999',
+          seller_address: '68 Nguyễn Huệ',
+          order_ids: [42],
+          order_codes: ['ORD-0042'],
+          subtotal_amount: 97222,
+          tax_amount: 7778,
+          total_amount: 105000,
+          items: [
+            {
+              line_no: 1,
+              order_id: 42,
+              order_code: 'ORD-0042',
+              description: 'Cà phê sữa đá (L)',
+              unit: 'Món',
+              quantity: 2,
+              unit_price: 48611,
+              subtotal_amount: 97222,
+              vat_rate: 8,
+              vat_amount: 7778,
+              total_amount: 105000,
+            },
+          ],
+          can_submit_request: !submitted,
+          active_request: submitted ? reqWire : null,
+          existing_invoice: null,
+        }),
+      ),
+      mswHttp.post(U('/invoice-requests'), () => {
+        submitted = true;
+        return envelope(reqWire, 201);
+      }),
+    );
+
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yêu cầu xuất hóa đơn VAT' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yêu cầu xuất hóa đơn VAT' }));
+    fireEvent.change(screen.getByLabelText('Tên doanh nghiệp *'), { target: { value: 'CÔNG TY TNHH SAO VIỆT' } });
+    fireEvent.change(screen.getByLabelText('Mã số thuế *'), { target: { value: '0312345678' } });
+    fireEvent.change(screen.getByLabelText('Địa chỉ đăng ký kinh doanh *'), { target: { value: '123 Lê Lợi, Quận 1, TP. HCM' } });
+    fireEvent.change(screen.getByLabelText('Email nhận hóa đơn *'), { target: { value: 'ketoan@saoviet.vn' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu xuất hóa đơn VAT' }));
+
+    expect(await screen.findByText('Yêu cầu #IR-20261130-0001')).toBeTruthy();
+    expect(screen.getAllByText('Chờ thu ngân xử lý').length).toBeGreaterThan(0);
+  });
+});

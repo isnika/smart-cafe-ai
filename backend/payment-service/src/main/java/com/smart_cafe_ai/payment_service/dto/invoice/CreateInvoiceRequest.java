@@ -2,8 +2,6 @@ package com.smart_cafe_ai.payment_service.dto.invoice;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -21,7 +19,7 @@ public class CreateInvoiceRequest {
     @JsonAlias({"orderId", "order_id"})
     private Long orderId;
 
-    @NotBlank(message = "Tên đơn vị / cá nhân mua hàng không được để trống")
+    /** Nếu bỏ trống hoặc không truyền, hệ thống mặc định là "Khách lẻ". */
     @JsonProperty("buyer_name")
     @JsonAlias({"buyerName", "buyer_name"})
     private String buyerName;
@@ -34,6 +32,5 @@ public class CreateInvoiceRequest {
     @JsonAlias({"buyerAddress", "buyer_address"})
     private String buyerAddress;
 
-    @Email(message = "Email nhận hóa đơn không hợp lệ")
     private String email;
 }

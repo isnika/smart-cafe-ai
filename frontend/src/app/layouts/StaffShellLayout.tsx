@@ -17,10 +17,14 @@ import {
   CalendarDays,
   Tags,
   ChefHat,
+  FileText,
 } from "lucide-react";
 import type { ComponentType } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuthBranchId } from "@/features/auth/branch-context";
 import { useAuthStore } from "@/features/auth/store";
 import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
+import { invoiceRequestApi } from "@/shared/api";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
@@ -37,13 +41,17 @@ interface NavItem {
 
 const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
   Staff: [
+    { to: "/staff", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/staff/queue", label: "Phục vụ", icon: ClipboardList },
+    { to: "/staff/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
+    { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
     { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
     { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
   ],
   Manager: [
     { to: "/manager", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/manager/orders", label: "Đơn hàng", icon: ClipboardList },
+    { to: "/manager/invoices", label: "Hóa đơn VAT", icon: FileText },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
     { to: "/manager/recipes", label: "Công thức", icon: ChefHat },
@@ -59,6 +67,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/admin/revenue", label: "Doanh thu", icon: BarChart3 },
     { to: "/admin/orders", label: "Đơn hàng", icon: ClipboardList },
+    { to: "/admin/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/admin/branches", label: "Chi nhánh", icon: Building2 },
     { to: "/admin/tables", label: "Bàn & QR", icon: QrCode },
     { to: "/admin/products", label: "Sản phẩm", icon: Coffee },
@@ -125,12 +134,19 @@ export function StaffShellLayout() {
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const location = useLocation();
+  const branchId = useAuthBranchId();
   const staffRole = roleName === "Staff" ? staffWorkRoleFromRaw(roleNameRaw) : null;
   const queueColumns = staffRole === "barista" ? BARISTA_QUEUE_COLUMNS : WAITER_QUEUE_COLUMNS;
   const activeOrders = useActiveOrderCount(
     roleName === "Staff" && staffRole !== "cashier",
     queueColumns,
   );
+  const vatStats = useQuery({
+    queryKey: ["vat-invoice-stats", branchId],
+    enabled: roleName === "Staff" && (staffRole === "cashier" || staffRole === null),
+    retry: false,
+    queryFn: ({ signal }) => invoiceRequestApi.getInvoiceStatistics({ branchId, signal }),
+  });
 
   if (!user || !roleName || roleName === "Customer") return null;
   const staffLabel = staffRole ? staffRoleLabel(roleNameRaw) : null;
@@ -142,6 +158,7 @@ export function StaffShellLayout() {
     staffRole === "cashier"
       ? [
           { to: "/staff", label: "Quầy thu ngân", icon: Banknote, end: true },
+          { to: "/staff/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
           { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
           ...sharedStaffItems,
         ]
@@ -163,6 +180,7 @@ export function StaffShellLayout() {
   if (
     (staffRole === "cashier" &&
       location.pathname !== "/staff" &&
+      location.pathname !== "/staff/invoices" &&
       location.pathname !== "/staff/tables" &&
       !isSharedStaffPath) ||
     ((staffRole === "waiter" || staffRole === "barista") &&
@@ -172,11 +190,11 @@ export function StaffShellLayout() {
     return <Navigate to={staffRole === "cashier" ? "/staff" : "/staff/queue"} replace />;
   }
 
-  const items = (staffItems ?? navByRole[roleName]).map((i) =>
-    i.to === "/staff/queue" && activeOrders.data
-      ? { ...i, badge: activeOrders.data }
-      : i,
-  );
+  const items = (staffItems ?? navByRole[roleName]).map((i) => {
+    if (i.to === "/staff/queue" && activeOrders.data) return { ...i, badge: activeOrders.data };
+    if (i.to === "/staff/invoices" && vatStats.data?.pendingCount) return { ...i, badge: vatStats.data.pendingCount };
+    return i;
+  });
   const visibleRoleLabel = staffLabel ?? roleLabel[roleName];
 
   const logoutButton = (

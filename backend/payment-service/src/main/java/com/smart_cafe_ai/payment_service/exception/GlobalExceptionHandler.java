@@ -87,6 +87,39 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("METHOD_NOT_ALLOWED", "Phương thức '" + ex.getMethod() + "' không được hỗ trợ cho endpoint này. Vui lòng sử dụng phương thức: " + ex.getSupportedHttpMethods()));
     }
 
+    @ExceptionHandler({
+            org.springframework.orm.ObjectOptimisticLockingFailureException.class,
+            jakarta.persistence.OptimisticLockException.class
+    })
+    public ResponseEntity<ApiResponse<Void>> handleOptimisticLockException(Exception ex) {
+        log.warn("Optimistic lock conflict: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("VERSION_CONFLICT", "Dữ liệu vừa được một nhân viên khác cập nhật đồng thời. Vui lòng tải lại trước khi thao tác."));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolationException(org.springframework.dao.DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        String msg = ex.getMostSpecificCause().getMessage();
+        if (msg != null && (msg.contains("uq_inv_req_active_payment") || msg.contains("active_payment_lock"))) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("INVOICE_REQUEST_ALREADY_EXISTS", "Giao dịch thanh toán này đã có yêu cầu xuất hóa đơn VAT đang hoạt động"));
+        }
+        if (msg != null && (msg.contains("uq_one_active_invoice_per_order")
+                || msg.contains("uq_invoice_order")
+                || msg.contains("uq_invoices_active_orig_payment")
+                || msg.contains("active_original_payment_lock"))) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("INVOICE_ALREADY_EXISTS", "Giao dịch hoặc đơn hàng đã có hóa đơn đang hoạt động"));
+        }
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("DATA_CONFLICT", "Dữ liệu bị trùng lặp hoặc vi phạm ràng buộc toàn vẹn"));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneralException(Exception ex) {
         log.error("Unhandled internal server error: ", ex);

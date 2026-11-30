@@ -4,8 +4,11 @@ import com.smart_cafe_ai.payment_service.dto.ApiResponse;
 import com.smart_cafe_ai.payment_service.dto.PageMeta;
 import com.smart_cafe_ai.payment_service.dto.invoice.CreateInvoiceRequest;
 import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceResponse;
+import com.smart_cafe_ai.payment_service.dto.invoice_request.InvoiceRequestDtos.InvoiceStatisticsResponse;
 import com.smart_cafe_ai.payment_service.enums.InvoiceStatus;
+import com.smart_cafe_ai.payment_service.exception.BusinessException;
 import com.smart_cafe_ai.payment_service.security.SecurityUtils;
+import com.smart_cafe_ai.payment_service.service.InvoiceRequestService;
 import com.smart_cafe_ai.payment_service.service.InvoiceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,13 +16,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 @Slf4j
@@ -29,8 +35,9 @@ import java.util.List;
 public class InvoiceController {
 
     private final InvoiceService invoiceService;
+    private final InvoiceRequestService invoiceRequestService;
 
-    @PostMapping
+    @PostMapping({"", "/requests"})
     public ResponseEntity<ApiResponse<InvoiceResponse>> createInvoice(@Valid @RequestBody CreateInvoiceRequest request) {
         String currentUserId = SecurityUtils.getCurrentUserId();
         if (currentUserId == null) currentUserId = "GUEST_CUSTOMER";
@@ -44,7 +51,9 @@ public class InvoiceController {
             @RequestParam(value = "size", defaultValue = "20") int size
     ) {
         String currentUserId = SecurityUtils.getCurrentUserId();
-        if (currentUserId == null) currentUserId = "GUEST_CUSTOMER";
+        if (currentUserId == null) {
+            throw new BusinessException("UNAUTHORIZED", "Vui lòng đăng nhập để xem hóa đơn của bạn", HttpStatus.UNAUTHORIZED);
+        }
         int pageIndex = Math.max(0, page - 1);
         Page<InvoiceResponse> pageResult = invoiceService.getMyInvoices(
                 currentUserId,
@@ -61,30 +70,85 @@ public class InvoiceController {
         return ResponseEntity.ok(ApiResponse.success(pageResult.getContent(), meta));
     }
 
+    @GetMapping("/statistics")
+    public ResponseEntity<ApiResponse<InvoiceStatisticsResponse>> getStatistics(
+            @RequestParam(value = "branch_id", required = false) Integer branchIdSnake,
+            @RequestParam(value = "branchId", required = false) Integer branchIdCamel,
+            @RequestParam(value = "from_date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(value = "to_date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate
+    ) {
+        Integer branchId = branchIdSnake != null ? branchIdSnake : branchIdCamel;
+        LocalDateTime from = fromDate != null ? fromDate.atStartOfDay() : null;
+        LocalDateTime to = toDate != null ? toDate.atTime(LocalTime.MAX) : null;
+        return ResponseEntity.ok(ApiResponse.success(invoiceRequestService.getStatistics(branchId, from, to)));
+    }
+
+    @GetMapping("/lookup/{lookupCode}")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> lookupByCode(@PathVariable("lookupCode") String lookupCode) {
+        return ResponseEntity.ok(ApiResponse.success(invoiceService.getInvoiceByLookupCode(lookupCode)));
+    }
+
     @GetMapping("/{id:\\d+}")
-    public ResponseEntity<ApiResponse<InvoiceResponse>> getInvoiceById(@PathVariable("id") Long id) {
-        InvoiceResponse response = invoiceService.getInvoiceById(id);
+    public ResponseEntity<ApiResponse<InvoiceResponse>> getInvoiceById(
+            @PathVariable("id") Long id,
+            @RequestParam(value = "lookup_code", required = false) String lookupCode,
+            @RequestHeader(value = "X-Table-Session-Code", required = false) String tableSessionCode,
+            @RequestHeader(value = "X-Invoice-Access-Token", required = false) String invoiceAccessToken
+    ) {
+        InvoiceResponse response = invoiceService.getInvoiceByIdSecured(
+                id,
+                lookupCode,
+                tableSessionCode,
+                invoiceAccessToken
+        );
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
     @PostMapping("/{id:\\d+}/issue")
-    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<InvoiceResponse>> issueInvoice(@PathVariable("id") Long id) {
-        String staffUserId = SecurityUtils.getCurrentUserId();
-        InvoiceResponse response = invoiceService.issueInvoice(id, staffUserId);
+        boolean isCashier = SecurityUtils.isCashierOperator();
+        String currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) {
+            throw new BusinessException("UNAUTHORIZED", "Vui lòng đăng nhập để thực hiện thao tác này", HttpStatus.UNAUTHORIZED);
+        }
+        InvoiceResponse response = invoiceService.issueInvoice(id, currentUserId, isCashier);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('STAFF', 'CASHIER', 'MANAGER', 'ADMIN')")
     public ResponseEntity<ApiResponse<List<InvoiceResponse>>> getInvoices(
+            @RequestParam(value = "branch_id", required = false) Integer branchIdSnake,
+            @RequestParam(value = "branchId", required = false) Integer branchIdCamel,
             @RequestParam(value = "status", required = false) InvoiceStatus status,
+            @RequestParam(value = "order_id", required = false) Long orderIdSnake,
+            @RequestParam(value = "orderId", required = false) Long orderIdCamel,
+            @RequestParam(value = "payment_id", required = false) Long paymentIdSnake,
+            @RequestParam(value = "paymentId", required = false) Long paymentIdCamel,
+            @RequestParam(value = "q", required = false) String q,
+            @RequestParam(value = "from_date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(value = "to_date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
             @RequestParam(value = "page", defaultValue = "1") int page,
-            @RequestParam(value = "size", defaultValue = "20") int size
+            @RequestParam(value = "size", defaultValue = "20") int size,
+            @RequestHeader(value = "X-Table-Session-Code", required = false) String tableSessionCode,
+            @RequestHeader(value = "X-Invoice-Access-Token", required = false) String invoiceAccessToken
     ) {
+        Integer branchId = branchIdSnake != null ? branchIdSnake : branchIdCamel;
+        Long orderId = orderIdSnake != null ? orderIdSnake : orderIdCamel;
+        Long paymentId = paymentIdSnake != null ? paymentIdSnake : paymentIdCamel;
+        LocalDateTime from = fromDate != null ? fromDate.atStartOfDay() : null;
+        LocalDateTime to = toDate != null ? toDate.atTime(LocalTime.MAX) : null;
+
         int pageIndex = Math.max(0, page - 1);
-        Page<InvoiceResponse> pageResult = invoiceService.getInvoices(
+        Page<InvoiceResponse> pageResult = invoiceService.searchInvoicesSecured(
+                branchId,
                 status,
+                orderId,
+                paymentId,
+                q,
+                from,
+                to,
+                tableSessionCode,
+                invoiceAccessToken,
                 PageRequest.of(pageIndex, size, Sort.by(Sort.Direction.DESC, "createdAt"))
         );
 
@@ -99,8 +163,18 @@ public class InvoiceController {
     }
 
     @GetMapping("/{id:\\d+}/pdf")
-    public ResponseEntity<byte[]> downloadInvoicePdf(@PathVariable("id") Long id) {
-        byte[] pdfBytes = invoiceService.generateInvoicePdf(id);
+    public ResponseEntity<byte[]> downloadInvoicePdf(
+            @PathVariable("id") Long id,
+            @RequestParam(value = "lookup_code", required = false) String lookupCode,
+            @RequestHeader(value = "X-Table-Session-Code", required = false) String tableSessionCode,
+            @RequestHeader(value = "X-Invoice-Access-Token", required = false) String invoiceAccessToken
+    ) {
+        byte[] pdfBytes = invoiceService.generateInvoicePdfSecured(
+                id,
+                lookupCode,
+                tableSessionCode,
+                invoiceAccessToken
+        );
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
@@ -108,5 +182,27 @@ public class InvoiceController {
         headers.setContentLength(pdfBytes.length);
 
         return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
+    }
+
+    @GetMapping("/{id:\\d+}/xml")
+    public ResponseEntity<byte[]> downloadInvoiceXml(
+            @PathVariable("id") Long id,
+            @RequestParam(value = "lookup_code", required = false) String lookupCode,
+            @RequestHeader(value = "X-Table-Session-Code", required = false) String tableSessionCode,
+            @RequestHeader(value = "X-Invoice-Access-Token", required = false) String invoiceAccessToken
+    ) {
+        byte[] xmlBytes = invoiceService.generateInvoiceXmlSecured(
+                id,
+                lookupCode,
+                tableSessionCode,
+                invoiceAccessToken
+        );
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_XML);
+        headers.setContentDispositionFormData("attachment", "invoice_" + id + ".xml");
+        headers.setContentLength(xmlBytes.length);
+
+        return new ResponseEntity<>(xmlBytes, headers, HttpStatus.OK);
     }
 }

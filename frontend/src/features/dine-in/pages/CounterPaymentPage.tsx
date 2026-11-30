@@ -1,7 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Clock, CreditCard, Info } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { PATHS, to } from "@/app/routes";
+import { VatInvoiceRequestWidget } from "@/features/online-order/components/CustomerOrderInvoiceSection";
+import { invoiceRequestApi } from "@/shared/api";
+import type { InvoiceRequestPreview } from "@/shared/api/invoice-request";
 import { formatVnd } from "@/shared/lib";
 import { Button } from "@/shared/ui";
 import { useStartOnlinePayment } from "@/features/payment/hooks/useStartOnlinePayment";
@@ -23,6 +27,18 @@ export default function CounterPaymentPage() {
   const online = useStartOnlinePayment();
   const meta = order ? placedOrderMeta(order.id) : {};
   const tableCode = meta.tableCode ?? storeTableCode;
+  const paidCheck = useQuery<InvoiceRequestPreview>({
+    queryKey: ["dinein", "counter-paid-preview", order?.id],
+    enabled: Boolean(order?.id && meta.sessionCode),
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.paymentStatus === "Success" ? false : 5000),
+    queryFn: ({ signal }) =>
+      invoiceRequestApi.previewInvoiceRequest(
+        { orderId: order!.id },
+        { sessionCode: meta.sessionCode ?? null, orderId: order!.id, signal },
+      ),
+  });
+  const isCounterPaid = paidCheck.data?.paymentStatus === "Success";
   // Lỗi tạo giao dịch online ngay sau khi đặt món (do trang checkout chuyển sang): đơn đã đặt, khách chọn lại cách trả.
   const handoffError = (location.state as { onlineError?: unknown } | null)?.onlineError;
   const onlineError = online.error ?? (typeof handoffError === "string" ? handoffError : null);
@@ -122,6 +138,14 @@ export default function CounterPaymentPage() {
             ))}
           </ul>
         </section>
+
+        {isCounterPaid && (
+          <VatInvoiceRequestWidget
+            paymentId={paidCheck.data?.paymentId}
+            orderId={order.id}
+            sessionCode={meta.sessionCode ?? null}
+          />
+        )}
 
         <Link
           to={tableCode ? to.dineInTable(tableCode) : PATHS.start}

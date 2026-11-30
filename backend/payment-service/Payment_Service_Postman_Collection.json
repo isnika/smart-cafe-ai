@@ -335,6 +335,16 @@
           }
         },
         {
+          "name": "Tra cứu hóa đơn theo mã đơn hàng (order_id)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/invoices?order_id=10024", "host": ["{{base_url}}"], "path": ["invoices"], "query": [{ "key": "order_id", "value": "10024" }] }
+          }
+        },
+        {
           "name": "Danh sách hóa đơn",
           "request": {
             "method": "GET",
