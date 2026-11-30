@@ -1,8 +1,8 @@
 import { http, HttpResponse } from 'msw';
 import type {
-  AdjustInventoryInput, Inventory, InventoryItemView, InventoryLog, InventoryTransactionType, Page,
+  AdjustInventoryInput, Inventory, InventoryItemView, InventoryLog, InventoryTransactionType, Page, Recipe,
 } from '@/shared/types';
-import { db, nowNaive } from '../db';
+import { db, findVariant, nowNaive } from '../db';
 import { fail, guarded, ok, readJson, requireAuth, url } from '../utils';
 import { accountFromRequest, hasMockToken, type MockAccount } from './identity';
 
@@ -50,14 +50,69 @@ export function toInventoryView(row: Inventory): InventoryItemView {
 }
 
 /** Quản lý phải đăng nhập (401) và đúng vai trò (403). Token do mock cấp nhưng hết hạn → accountFromRequest trả undefined → 401. */
-function requireManager(request: Request): MockAccount {
+function requireManager(request: Request, action = 'điều chỉnh kho'): MockAccount {
   const account = accountFromRequest(request);
   if (!account) {
     if (hasMockToken(request)) fail(401, 'UNAUTHORIZED', 'Phiên đăng nhập không còn hợp lệ');
     return fail(401, 'UNAUTHORIZED', 'Chưa đăng nhập');
   }
-  if (account.roleName !== 'Manager') fail(403, 'FORBIDDEN', 'Chỉ quản lý mới được điều chỉnh kho');
+  if (account.roleName !== 'Manager') fail(403, 'FORBIDDEN', `Chỉ quản lý mới được ${action}`);
   return account;
+}
+
+function recipeBranch(request: Request, branchValue: string | null): number {
+  const manager = requireManager(request, 'quản lý công thức');
+  const branchId = branchValue === null ? manager.branchId : Number(branchValue);
+  if (branchId === null || !Number.isInteger(branchId) || branchId <= 0) fail(400, 'VALIDATION_ERROR', 'Thiếu chi nhánh');
+  if (manager.branchId !== branchId) fail(403, 'FORBIDDEN', 'Bạn không quản lý chi nhánh này');
+  return branchId;
+}
+
+function recipeView(variantId: number, branchId: number | null) {
+  const rows = db.recipes.filter((row) => row.variantId === variantId);
+  if (rows.length === 0) fail(404, 'RECIPE_NOT_FOUND', `Chưa có công thức cho phiên bản ${variantId}`);
+  const items = rows.map((row) => {
+    const ingredient = db.ingredients.find((item) => item.id === row.ingredientId);
+    if (!ingredient) fail(404, 'INGREDIENT_NOT_FOUND', `Không tìm thấy nguyên liệu ${row.ingredientId}`);
+    const branchCost = branchId === null
+      ? undefined
+      : db.inventory.find((stock) => stock.branchId === branchId && stock.ingredientId === row.ingredientId)?.averageCost;
+    const averageCost = branchCost ?? ingredient.averageCost ?? 0;
+    return {
+      id: row.id,
+      recipeId: variantId,
+      ingredientId: row.ingredientId,
+      ingredientName: ingredient.name,
+      unit: ingredient.unit,
+      quantityRequired: row.quantityRequired,
+      averageCost,
+      lineCost: averageCost * row.quantityRequired,
+    };
+  });
+  return {
+    variantId,
+    items,
+    costPrice: items.reduce((total, item) => total + item.lineCost, 0),
+  };
+}
+
+function parseRecipeItems(body: unknown): Omit<Recipe, 'id' | 'variantId'>[] {
+  if (!body || typeof body !== 'object') return invalid('Body công thức không hợp lệ');
+  const rawItems = (body as { items?: unknown }).items;
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return invalid('Công thức phải có ít nhất một nguyên liệu');
+  }
+  const items = rawItems.map((raw) => {
+    if (!raw || typeof raw !== 'object') return invalid('Dòng công thức không hợp lệ');
+    const item = raw as { ingredientId?: unknown; ingredient_id?: unknown; quantityRequired?: unknown; quantity_required?: unknown };
+    const ingredientId = Number(item.ingredientId ?? item.ingredient_id);
+    const quantityRequired = Number(item.quantityRequired ?? item.quantity_required);
+    if (!Number.isInteger(ingredientId) || !db.ingredients.some((ingredient) => ingredient.id === ingredientId)) return invalid('Nguyên liệu không hợp lệ');
+    if (!Number.isFinite(quantityRequired) || quantityRequired <= 0) return invalid('Định lượng phải lớn hơn 0');
+    return { ingredientId, quantityRequired };
+  });
+  if (new Set(items.map((item) => item.ingredientId)).size !== items.length) return invalid('Nguyên liệu không được trùng lặp');
+  return items;
 }
 
 function parseAdjustment(body: Partial<AdjustInventoryInput> | null): AdjustInventoryInput {
@@ -81,6 +136,74 @@ function parseAdjustment(body: Partial<AdjustInventoryInput> | null): AdjustInve
 }
 
 export const inventoryHandlers = [
+  // GET /inventory/recipes?branch_id=&page=&size=
+  http.get(
+    url('/inventory/recipes'),
+    guarded(({ request }) => {
+      const sp = new URL(request.url).searchParams;
+      const branchId = recipeBranch(request, sp.get('branch_id'));
+      const variantId = intParam(sp, 'variant_id');
+      const page = intParam(sp, 'page', { fallback: 0, min: 0 }) as number;
+      const size = intParam(sp, 'size', { fallback: 20, max: 100 }) as number;
+      const variantIds = [...new Set(db.recipes.map((row) => row.variantId))]
+        .filter((id) => variantId === undefined || id === variantId)
+        .sort((a, b) => a - b);
+      const items = variantIds.map((id) => {
+        const recipeItems = db.recipes.filter((row) => row.variantId === id);
+        const costPrice = recipeItems.reduce((sum, row) => {
+          const cost = db.inventory.find((stock) => stock.branchId === branchId && stock.ingredientId === row.ingredientId)?.averageCost ?? 0;
+          return sum + cost * row.quantityRequired;
+        }, 0);
+        return { variantId: id, ingredientCount: recipeItems.length, costPrice };
+      });
+      const totalPages = Math.ceil(items.length / size);
+      return ok(items.slice(page * size, (page + 1) * size), { page, size, totalElements: items.length, totalPages });
+    }),
+  ),
+
+  // GET /inventory/recipes/variants/:variantId?branch_id=
+  http.get(
+    url('/inventory/recipes/variants/:variantId'),
+    guarded(({ request, params }) => {
+      const branchId = recipeBranch(request, new URL(request.url).searchParams.get('branch_id'));
+      const variantId = Number(params.variantId);
+      if (!Number.isInteger(variantId) || !findVariant(variantId)) fail(404, 'VARIANT_NOT_FOUND', 'Không tìm thấy phiên bản món');
+      return HttpResponse.json(recipeView(variantId, branchId));
+    }),
+  ),
+
+  // PUT /inventory/recipes/variants/:variantId
+  http.put(
+    url('/inventory/recipes/variants/:variantId'),
+    guarded(async ({ request, params }) => {
+      const manager = requireManager(request, 'quản lý công thức');
+      if (manager.branchId === null) fail(403, 'FORBIDDEN', 'Tài khoản chưa được gán chi nhánh');
+      const variantId = Number(params.variantId);
+      if (!Number.isInteger(variantId) || !findVariant(variantId)) fail(404, 'VARIANT_NOT_FOUND', 'Không tìm thấy phiên bản món');
+      const items = parseRecipeItems(await readJson<unknown>(request));
+      db.recipes = db.recipes.filter((row) => row.variantId !== variantId);
+      for (const item of items) {
+        db.seq.recipeItem += 1;
+        db.recipes.push({ id: db.seq.recipeItem, variantId, ...item });
+      }
+      return HttpResponse.json(recipeView(variantId, null));
+    }),
+  ),
+
+  // DELETE /inventory/recipes/:id
+  http.delete(
+    url('/inventory/recipes/:id'),
+    guarded(({ request, params }) => {
+      const manager = requireManager(request, 'quản lý công thức');
+      if (manager.branchId === null) fail(403, 'FORBIDDEN', 'Tài khoản chưa được gán chi nhánh');
+      const id = Number(params.id);
+      const index = db.recipes.findIndex((row) => row.id === id);
+      if (index < 0) fail(404, 'RECIPE_NOT_FOUND', `Không tìm thấy nguyên liệu công thức ${id}`);
+      db.recipes.splice(index, 1);
+      return ok({ id });
+    }),
+  ),
+
   // GET /inventory/stock?branchId=&q=&lowOnly=
   http.get(
     url('/inventory/stock'),

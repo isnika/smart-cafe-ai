@@ -21,16 +21,16 @@ interface SeedIngredient {
 const ing = (id: number, name: string, unit: string): Ingredient => ({ id, name, unit, isActive: true });
 
 const SEED: SeedIngredient[] = [
-  { ingredient: ing(1, 'Cà phê hạt Robusta', 'g'), stock: 15000, reserved: 800, reorderLevel: 5000, averageCost: 180, dailyUse: 1400 },
-  { ingredient: ing(2, 'Cà phê hạt Arabica', 'g'), stock: 1200, reserved: 400, reorderLevel: 3000, averageCost: 320, dailyUse: 900 },
-  { ingredient: ing(3, 'Sữa tươi không đường', 'ml'), stock: 24000, reserved: 1500, reorderLevel: 10000, averageCost: 32, dailyUse: 3200 },
-  { ingredient: ing(4, 'Sữa đặc', 'ml'), stock: 2500, reserved: 600, reorderLevel: 5000, averageCost: 55, dailyUse: 700 },
-  { ingredient: ing(5, 'Trà đen', 'g'), stock: 6000, reserved: 0, reorderLevel: 2000, averageCost: 210, dailyUse: 450 },
-  { ingredient: ing(6, 'Syrup đường mía', 'ml'), stock: 8500, reserved: 200, reorderLevel: 3000, averageCost: 48, dailyUse: 600 },
-  { ingredient: ing(7, 'Bột matcha', 'g'), stock: 4200, reserved: 100, reorderLevel: 2000, averageCost: 900, dailyUse: 250 },
-  { ingredient: ing(8, 'Đường cát', 'g'), stock: 10000, reserved: 0, reorderLevel: 3000, averageCost: 22, dailyUse: 800 },
-  { ingredient: ing(9, 'Trân châu đen', 'g'), stock: 300, reserved: 300, reorderLevel: 1500, averageCost: 85, dailyUse: 500 },
-  { ingredient: ing(10, 'Bột kem béo', 'g'), stock: 2200, reserved: 300, reorderLevel: 2000, averageCost: 120, dailyUse: 350 },
+  { ingredient: ing(1, 'Cà phê hạt Robusta', 'g'), stock: 15000, reserved: 800, reorderLevel: 5000, averageCost: 0.25, dailyUse: 1400 },
+  { ingredient: ing(2, 'Cà phê hạt Arabica', 'g'), stock: 1200, reserved: 400, reorderLevel: 3000, averageCost: 0.45, dailyUse: 900 },
+  { ingredient: ing(3, 'Sữa tươi không đường', 'ml'), stock: 24000, reserved: 1500, reorderLevel: 10000, averageCost: 0.08, dailyUse: 3200 },
+  { ingredient: ing(4, 'Sữa đặc', 'ml'), stock: 2500, reserved: 600, reorderLevel: 5000, averageCost: 0.035, dailyUse: 700 },
+  { ingredient: ing(5, 'Trà đen', 'g'), stock: 6000, reserved: 0, reorderLevel: 2000, averageCost: 0.30, dailyUse: 450 },
+  { ingredient: ing(6, 'Syrup đường mía', 'ml'), stock: 8500, reserved: 200, reorderLevel: 3000, averageCost: 0.40, dailyUse: 600 },
+  { ingredient: ing(7, 'Bột matcha', 'g'), stock: 4200, reserved: 100, reorderLevel: 2000, averageCost: 1.20, dailyUse: 250 },
+  { ingredient: ing(8, 'Đường cát', 'g'), stock: 10000, reserved: 0, reorderLevel: 3000, averageCost: 0.025, dailyUse: 800 },
+  { ingredient: ing(9, 'Trân châu đen', 'g'), stock: 300, reserved: 300, reorderLevel: 1500, averageCost: 0.060, dailyUse: 500 },
+  { ingredient: ing(10, 'Bột kem béo', 'g'), stock: 2200, reserved: 300, reorderLevel: 2000, averageCost: 0.12, dailyUse: 350 },
   { ingredient: ing(11, 'Ly nhựa 360ml', 'cái'), stock: 900, reserved: 50, reorderLevel: 300, averageCost: 650, dailyUse: 80 },
   { ingredient: ing(12, 'Bánh croissant', 'cái'), stock: 40, reserved: 12, reorderLevel: 10, averageCost: 14000, dailyUse: 8 },
 ];
@@ -81,7 +81,7 @@ export interface InventorySeed {
  * tồn đầu kỳ = tồn hiện tại − tổng thay đổi; nếu âm thì thêm 1 log Import mở đầu để bù.
  */
 export function buildInventorySeed(now: number = Date.now()): InventorySeed {
-  const ingredients = SEED.map((s) => s.ingredient);
+  const ingredients = SEED.map((s) => ({ ...s.ingredient, averageCost: s.averageCost }));
   const inventory: Inventory[] = SEED.map((s, i) => ({
     id: i + 1,
     branchId: BRANCH_ID,

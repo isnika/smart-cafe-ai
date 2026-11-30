@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Search } from 'lucide-react';
-import { isApiError } from '@/shared/api';
-import { useAuthStore } from '@/features/auth/store';
+import { cashierShiftApi, isApiError, paymentApi } from '@/shared/api';
+import { useAuthBranchId } from '@/features/auth/branch-context';
 import { cn } from '@/shared/lib/cn';
+import { formatVnd } from '@/shared/lib';
 import type { OrderDetail } from '@/shared/types';
 import { Button, Skeleton } from '@/shared/ui';
-import { useCashierFeed } from '../hooks/useCashier';
-import { paymentApi } from '@/shared/api';
+import { cashierShiftQuery, useCashierFeed, useCurrentCashierShift } from '../hooks/useCashier';
 import { cashierGroup, GROUP_LABEL, matchesSearch, type CashierGroup } from '../model';
 import { BillModal } from './BillModal';
 import { CashierOrderCard } from './CashierOrderCard';
@@ -22,16 +22,131 @@ const EMPTY: Record<CashierGroup, string> = {
 const pill = (active: boolean) =>
   cn('rounded-md px-3 py-1.5 text-body font-medium transition-colors', active ? 'bg-primary-600 text-white' : 'border border-gray-200 bg-white text-gray-800 hover:bg-gray-50');
 
+const parseCashInput = (value: string): number | null => {
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const amount = Number(trimmed);
+  return Number.isSafeInteger(amount) ? amount : null;
+};
+
+function CashierShiftPanel() {
+  const branchId = useAuthBranchId();
+  const queryClient = useQueryClient();
+  const shift = useCurrentCashierShift();
+  const [openingCash, setOpeningCash] = useState('0');
+  const [closingCash, setClosingCash] = useState('');
+  const [inputError, setInputError] = useState<string | null>(null);
+  const openShift = useMutation({
+    mutationFn: cashierShiftApi.openCashierShift,
+    onSuccess: async () => {
+      setInputError(null);
+      await queryClient.invalidateQueries({ queryKey: cashierShiftQuery().queryKey });
+    },
+  });
+  const closeShift = useMutation({
+    mutationFn: ({ id, cash }: { id: number; cash: number }) => cashierShiftApi.closeCashierShift(id, { closingCash: cash }),
+    onSuccess: async () => {
+      setInputError(null);
+      await queryClient.invalidateQueries({ queryKey: cashierShiftQuery().queryKey });
+    },
+  });
+  const noOpenShift = shift.error instanceof cashierShiftApi.NoOpenCashierShiftError;
+
+  const submitOpen = () => {
+    const cash = parseCashInput(openingCash);
+    if (branchId === null) {
+      setInputError('Tài khoản chưa được gán chi nhánh.');
+      return;
+    }
+    if (cash === null) {
+      setInputError('Nhập số tiền đầu ca là số nguyên không âm.');
+      return;
+    }
+    setInputError(null);
+    openShift.mutate({ branchId, openingCash: cash });
+  };
+
+  const submitClose = () => {
+    const cash = parseCashInput(closingCash);
+    if (!shift.data || cash === null) {
+      setInputError('Nhập số tiền kiểm đếm cuối ca là số nguyên không âm.');
+      return;
+    }
+    setInputError(null);
+    closeShift.mutate({ id: shift.data.id, cash });
+  };
+
+  return (
+    <section aria-label="Quản lý ca thu ngân" className="space-y-3 rounded-lg border border-primary-100 bg-primary-50 p-4">
+      <h3 className="text-body font-semibold text-gray-900">Ca thu ngân</h3>
+      {shift.isPending ? (
+        <p role="status" className="text-body text-gray-600">Đang kiểm tra ca hiện tại…</p>
+      ) : shift.isError && !noOpenShift ? (
+        <div role="alert" className="space-y-2 text-body text-error-strong">
+          <p>Không tải được trạng thái ca: {shift.error.message}</p>
+          <Button variant="outline" size="sm" onClick={() => void shift.refetch()}>Thử lại</Button>
+        </div>
+      ) : shift.data && !shift.isError ? (
+        <div className="space-y-3">
+          <p role="status" className="text-body text-gray-700">
+            Ca #{shift.data.id} đang mở · Tiền đầu ca {formatVnd(shift.data.openingCash)}
+          </p>
+          {shift.data.expectedCash !== null && (
+            <p className="text-body text-gray-700">Tiền mặt dự kiến: {formatVnd(shift.data.expectedCash)}</p>
+          )}
+          <label className="block space-y-1 text-body text-gray-700">
+            <span>Tiền mặt kiểm đếm cuối ca</span>
+            <input
+              aria-label="Tiền mặt kiểm đếm cuối ca"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={closingCash}
+              onChange={(event) => { setClosingCash(event.target.value); setInputError(null); }}
+              className="h-10 w-full rounded-md border border-primary-100 bg-white px-3"
+            />
+          </label>
+          {inputError && <p role="alert" className="text-body text-error-strong">{inputError}</p>}
+          {closeShift.error && <p role="alert" className="text-body text-error-strong">{closeShift.error.message}</p>}
+          <Button onClick={submitClose} loading={closeShift.isPending} disabled={closeShift.isPending}>
+            Đóng ca
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-body text-gray-700">Chưa có ca thu ngân đang mở. Mở ca trước khi thu tiền tại quầy.</p>
+          {branchId === null && <p role="alert" className="text-body text-error-strong">Tài khoản chưa được gán chi nhánh. Liên hệ quản lý để mở ca.</p>}
+          <label className="block space-y-1 text-body text-gray-700">
+            <span>Tiền mặt đầu ca</span>
+            <input
+              aria-label="Tiền mặt đầu ca"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={openingCash}
+              onChange={(event) => { setOpeningCash(event.target.value); setInputError(null); }}
+              className="h-10 w-full rounded-md border border-primary-100 bg-white px-3"
+            />
+          </label>
+          {inputError && <p role="alert" className="text-body text-error-strong">{inputError}</p>}
+          {openShift.error && <p role="alert" className="text-body text-error-strong">{openShift.error.message}</p>}
+          <Button onClick={submitOpen} loading={openShift.isPending} disabled={openShift.isPending || branchId === null}>
+            Mở ca thu ngân
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function CashierTab() {
   const feed = useCashierFeed();
-  const userId = useAuthStore((state) => state.user?.id);
+  const branchId = useAuthBranchId();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<number | null>(null);
   const payments = useQuery({
-    queryKey: ['cashier', 'successful-payments', userId, feed.dataUpdatedAt],
+    queryKey: ['cashier', 'successful-payments', branchId, feed.dataUpdatedAt],
     gcTime: 0,
-    queryFn: () => paymentApi.listPayments({ status: 'Success' }),
+    queryFn: () => paymentApi.listPayments({ branchId: branchId ?? undefined, status: 'Success', size: 100 }),
     enabled: !!feed.data,
     retry: false,
   });
@@ -69,6 +184,8 @@ export function CashierTab() {
           Tải lại
         </Button>
       </div>
+
+      <CashierShiftPanel />
 
       <label className="relative block">
         <span className="sr-only">Tìm theo mã đơn / số bàn</span>
