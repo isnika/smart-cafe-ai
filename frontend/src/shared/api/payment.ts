@@ -18,7 +18,7 @@ import type {
   SimulatePaymentInput,
 } from '@/shared/types';
 import { HEADER_IDEMPOTENCY_KEY } from './guest';
-import { ApiError, http } from './http';
+import { http } from './http';
 import { useAuthStore } from '@/features/auth/store';
 
 const P = '/payment';
@@ -140,8 +140,7 @@ export function toPayResult(raw: unknown): PayResult {
 
 /**
  * POST /payments. Bearer mặc định của http.ts (401 → refresh single-flight), envelope chuẩn.
- * Idempotency key is sent in both the body (backend contract) and header (gateway compatibility).
- * Không gửi số tiền tổng/giá: chỉ allocations do caller cung cấp.
+ * Header Idempotency-Key BẮT BUỘC. Không gửi số tiền tổng/giá: chỉ allocations do caller cung cấp.
  * Lỗi (409 IDEMPOTENCY_KEY_REUSED, ORDER_ALREADY_PAID, ...) được ném dưới dạng `ApiError`.
  */
 export const createPayment = async (input: CreatePaymentInput, ctx: CreatePaymentCtx): Promise<PayResult> => {
@@ -154,7 +153,6 @@ export const createPayment = async (input: CreatePaymentInput, ctx: CreatePaymen
         branchId: input.branchId,
         paymentMethod: input.paymentMethod,
         allocations: input.allocations.map((a) => ({ orderId: a.orderId, allocatedAmount: a.allocatedAmount })),
-        idempotencyKey: ctx.idempotencyKey,
         ...(input.returnUrl ? { returnUrl: input.returnUrl } : {}),
         ...(input.cashierShiftId !== undefined ? { cashierShiftId: input.cashierShiftId } : {}),
         ...(input.tableSessionId !== undefined ? { tableSessionId: input.tableSessionId } : {}),
@@ -177,50 +175,19 @@ export async function confirmCashPayment(id: number, input: { cashierShiftId?: n
 }
 
 export interface ListPaymentsInput {
-  branchId?: number;
   orderId?: number;
   status?: PaymentGatewayStatus;
-  page?: number;
-  size?: number;
   signal?: AbortSignal;
 }
 
-/** GET /payments supports branch_id/page/size; order and status filters are applied to the returned page. */
+/** GET /payments lọc danh sách; data có thể là mảng hoặc envelope summary + allocations. */
 export async function listPayments(input: ListPaymentsInput = {}): Promise<PayResult[]> {
-  const firstPage = input.page ?? 1;
-  const size = input.size ?? 100;
-  let page = firstPage;
-  let hasMore = true;
-  const results: PayResult[] = [];
-
-  while (hasMore) {
-    const response = await http.getWithMeta<unknown>('/payments', {
-      query: { branch_id: input.branchId, page, size },
-      ...(input.signal ? { signal: input.signal } : {}),
-    });
-    const data = response.data;
-    const rows = Array.isArray(data)
-      ? data
-      : isRecord(data) && Array.isArray(data.items)
-        ? data.items
-        : isRecord(data) && Array.isArray(data.content)
-          ? data.content
-          : null;
-    if (!rows) throw new ApiError(502, { code: 'INVALID_RESPONSE', message: 'Phản hồi danh sách thanh toán không hợp lệ' });
-
-    results.push(...rows
-      .map((row) => toPayResult(row))
-      .filter((result) =>
-        (input.status === undefined || result.payment.status === input.status) &&
-        (input.orderId === undefined || result.allocations.some((allocation) => allocation.orderId === input.orderId)),
-      ));
-
-      if (input.orderId === undefined || typeof response.meta?.totalPages !== 'number') break;
-      hasMore = page < response.meta.totalPages;
-    page += 1;
-  }
-
-  return results;
+  const raw = await http.get<unknown>('/payments', {
+    query: { order_id: input.orderId, status: input.status },
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  const rows = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.items) ? raw.items : [];
+  return rows.map((row) => toPayResult(row));
 }
 
 /** GET /payments/{id}: trạng thái giao dịch (dùng cho polling sau khi quay về từ cổng). */

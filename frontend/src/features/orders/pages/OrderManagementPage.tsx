@@ -21,6 +21,8 @@ import {
   listOrders,
 } from "@/shared/api/order";
 import { listAdminBranches } from "@/shared/api/admin";
+import { listInventory } from "@/shared/api/inventory";
+import { isAttention, statusOfItem } from "@/features/manager-inventory/model";
 import { useAuthStore } from "@/features/auth/store";
 import { useAuthBranchId } from "@/features/auth/branch-context";
 import { formatVnd, getNextStatuses, parseUtc } from "@/shared/lib";
@@ -46,6 +48,23 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   Cancelled: "Đã huỷ",
   Rejected: "Đã từ chối",
 };
+
+async function warnAboutLowStock(branchId: number) {
+  try {
+    const items = await listInventory({ branchId });
+    const low = items.filter((item) => isAttention(statusOfItem(item)));
+    if (low.length) {
+      const names = low.slice(0, 3).map((item) => item.ingredientName).join(", ");
+      toast.warning("Nguyên liệu trong chi nhánh sắp hết hoặc đã hết", {
+        description: `${names}${low.length > 3 ? ` và ${low.length - 3} nguyên liệu khác` : ""}. Kiểm tra kho để nhập thêm.`,
+      });
+    }
+  } catch {
+    toast.warning("Không kiểm tra được cảnh báo tồn kho", {
+      description: "Vui lòng mở trang Kho để kiểm tra nguyên liệu.",
+    });
+  }
+}
 
 const STATUS_TONES: Record<OrderStatus, "neutral" | "info" | "warning" | "success" | "error"> = {
   Pending_Payment: "warning",
@@ -158,6 +177,7 @@ export default function OrderManagementPage() {
       changeOrderStatus(id, input),
     onSuccess: (updated) => {
       toast.success(`Đã chuyển đơn #${updated.orderCode} sang "${STATUS_LABELS[updated.status]}"`);
+      if (updated.status === "Confirmed") void warnAboutLowStock(updated.branchId);
       invalidate();
     },
     onError: (err) => toast.error(displayError(err)),
@@ -642,6 +662,7 @@ function OrderDetailModalView({
     mutationFn: (input: ChangeOrderStatusInput) => changeOrderStatus(orderId, input),
     onSuccess: (updated) => {
       toast.success(`Đã cập nhật trạng thái đơn thành "${STATUS_LABELS[updated.status]}"`);
+      if (updated.status === "Confirmed") void warnAboutLowStock(updated.branchId);
       onUpdated();
       void orderQuery.refetch();
       setCancelModalOpen(false);

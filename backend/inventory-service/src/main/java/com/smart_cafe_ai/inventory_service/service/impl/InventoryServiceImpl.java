@@ -299,122 +299,44 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     @Transactional
-    public void processOrderConfirmed(String eventId, Long orderId, Integer branchId,
-                                       List<OrderItemEvent> items) {
-        // Idempotency check
-        if (processedEventRepository.existsByEventId(eventId)) {
-            log.info("Event {} already processed, skipping", eventId);
-            return;
-        }
-
-        log.info("Processing OrderConfirmed event: eventId={}, orderId={}, branchId={}", eventId, orderId, branchId);
-
+    public void processOrderPreparing(String eventId, Long orderId, Integer branchId, List<OrderItemEvent> items) {
+        if (eventId == null || eventId.isBlank() || orderId == null || orderId <= 0 || branchId == null || branchId <= 0 || items == null || items.isEmpty())
+            throw new IllegalArgumentException("Invalid order.preparing payload");
+        // A business key, not the event ID, also protects against independently produced duplicates.
+        if (processedEventRepository.claimOrder("order.preparing:" + orderId) == 0) return;
+        Map<Integer, BigDecimal> demand = new TreeMap<>();
         for (OrderItemEvent item : items) {
+            if (item == null || item.getVariantId() == null || item.getVariantId() <= 0 || item.getQuantity() == null || item.getQuantity() <= 0)
+                throw new IllegalArgumentException("Invalid order item");
             List<Recipe> recipes = recipeRepository.findByVariantId(item.getVariantId());
-            for (Recipe recipe : recipes) {
-                BigDecimal quantityToDeduct = recipe.getQuantityRequired()
-                        .multiply(BigDecimal.valueOf(item.getQuantity()));
-
-                Inventory inventory = inventoryRepository
-                        .findByBranchIdAndIngredientIdForUpdate(branchId, recipe.getIngredientId())
-                        .orElseGet(() -> Inventory.builder()
-                                .branchId(branchId)
-                                .ingredientId(recipe.getIngredientId())
-                                .quantityInStock(BigDecimal.ZERO)
-                                .build());
-
-                boolean wasPositive = inventory.getQuantityInStock().compareTo(BigDecimal.ZERO) > 0;
-                BigDecimal newQty = inventory.getQuantityInStock().subtract(quantityToDeduct);
-                inventory.setQuantityInStock(newQty);
-                inventoryRepository.save(inventory);
-
-                // Log deduction
-                InventoryLog logEntry = InventoryLog.builder()
-                        .branchId(branchId)
-                        .ingredientId(recipe.getIngredientId())
-                        .transactionType(TransactionType.Auto_Deduct)
-                        .quantityChanged(quantityToDeduct.negate())
-                        .balanceAfter(newQty)
-                        .referenceType("ORDER")
-                        .referenceId(orderId.toString())
-                        .build();
-                inventoryLogRepository.save(logEntry);
-
-                // BR-INV-03: If stock goes negative, publish VariantAvailabilityChanged
-                if (newQty.compareTo(BigDecimal.ZERO) < 0 && wasPositive) {
-                    log.warn("Stock went negative for ingredient {} at branch {}. Publishing OutOfStock event.",
-                            recipe.getIngredientId(), branchId);
-                    publishVariantAvailabilityChanged(item.getVariantId(), branchId, "Out_Of_Stock");
-                }
+            if (recipes.isEmpty()) throw new IllegalStateException("Missing recipe for variant " + item.getVariantId());
+            Map<Integer, BigDecimal> perUnit = new HashMap<>();
+            for (Recipe recipe : recipes) perUnit.merge(recipe.getIngredientId(), recipe.getQuantityRequired(), BigDecimal::add);
+            if (item.getOptions() != null) for (var option : item.getOptions()) {
+                if (option == null || option.getOptionId() == null || option.getOptionId() <= 0 || option.getQuantity() == null || option.getQuantity() <= 0)
+                    throw new IllegalArgumentException("Invalid order option");
+                for (var adjustment : optionRecipeAdjustmentRepository.findByOptionId(option.getOptionId()))
+                    perUnit.merge(adjustment.getIngredientId(), adjustment.getQuantityDelta().multiply(BigDecimal.valueOf(option.getQuantity())), BigDecimal::add);
+            }
+            for (var entry : perUnit.entrySet()) {
+                if (entry.getValue().signum() < 0) throw new IllegalStateException("Negative ingredient quantity for variant " + item.getVariantId());
+                if (entry.getValue().signum() > 0) demand.merge(entry.getKey(), entry.getValue().multiply(BigDecimal.valueOf(item.getQuantity())), BigDecimal::add);
             }
         }
-
-        // Mark event as processed
-        processedEventRepository.save(ProcessedEvent.builder()
-                .eventId(eventId)
-                .eventType("OrderConfirmed")
-                .build());
-
-        log.info("Successfully processed OrderConfirmed event: {}", eventId);
-    }
-
-    @Override
-    @Transactional
-    public void processOrderCancelled(String eventId, Long orderId, Integer branchId,
-                                       List<OrderItemEvent> items) {
-        // Idempotency check
-        if (processedEventRepository.existsByEventId(eventId)) {
-            log.info("Event {} already processed, skipping", eventId);
-            return;
+        for (var entry : demand.entrySet()) {
+            Inventory inventory = inventoryRepository.findByBranchIdAndIngredientIdForUpdate(branchId, entry.getKey())
+                    .orElseThrow(() -> new IllegalStateException("Missing stock for ingredient " + entry.getKey()));
+            BigDecimal newQty = inventory.getQuantityInStock().subtract(entry.getValue());
+            BigDecimal reserved = inventory.getReservedQuantity() == null ? BigDecimal.ZERO : inventory.getReservedQuantity();
+            if (newQty.compareTo(reserved) < 0) throw new IllegalStateException("Insufficient stock for ingredient " + entry.getKey());
+            inventory.setQuantityInStock(newQty);
+            inventoryRepository.save(inventory);
+            inventoryLogRepository.save(InventoryLog.builder().branchId(branchId).ingredientId(entry.getKey())
+                    .transactionType(TransactionType.Auto_Deduct).quantityChanged(entry.getValue().negate()).balanceAfter(newQty)
+                    .referenceType("ORDER").referenceId(orderId.toString())
+                    .idempotencyKey("order.preparing:" + orderId + ":" + entry.getKey()).build());
         }
-
-        log.info("Processing OrderCancelled/Rejected event: eventId={}, orderId={}, branchId={}", eventId, orderId, branchId);
-
-        for (OrderItemEvent item : items) {
-            List<Recipe> recipes = recipeRepository.findByVariantId(item.getVariantId());
-            for (Recipe recipe : recipes) {
-                BigDecimal quantityToRefund = recipe.getQuantityRequired()
-                        .multiply(BigDecimal.valueOf(item.getQuantity()));
-
-                Inventory inventory = inventoryRepository
-                        .findByBranchIdAndIngredientIdForUpdate(branchId, recipe.getIngredientId())
-                        .orElseGet(() -> Inventory.builder()
-                                .branchId(branchId)
-                                .ingredientId(recipe.getIngredientId())
-                                .quantityInStock(BigDecimal.ZERO)
-                                .build());
-
-                boolean wasNegativeOrZero = inventory.getQuantityInStock().compareTo(BigDecimal.ZERO) <= 0;
-                BigDecimal newQty = inventory.getQuantityInStock().add(quantityToRefund);
-                inventory.setQuantityInStock(newQty);
-                inventoryRepository.save(inventory);
-
-                // Log refund
-                InventoryLog logEntry = InventoryLog.builder()
-                        .branchId(branchId)
-                        .ingredientId(recipe.getIngredientId())
-                        .transactionType(TransactionType.Refund)
-                        .quantityChanged(quantityToRefund)
-                        .balanceAfter(newQty)
-                        .referenceType("ORDER")
-                        .referenceId(orderId.toString())
-                        .build();
-                inventoryLogRepository.save(logEntry);
-
-                // If stock was previously out and now positive, publish InStock event
-                if (wasNegativeOrZero && newQty.compareTo(BigDecimal.ZERO) > 0) {
-                    publishVariantAvailabilityChanged(item.getVariantId(), branchId, "In_Stock");
-                }
-            }
-        }
-
-        // Mark as processed
-        processedEventRepository.save(ProcessedEvent.builder()
-                .eventId(eventId)
-                .eventType("OrderCancelled")
-                .build());
-
-        log.info("Successfully processed OrderCancelled event: {}", eventId);
+        log.info("Deducted inventory for order {}, event {}", orderId, eventId);
     }
 
     // ============================

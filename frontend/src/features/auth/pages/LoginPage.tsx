@@ -16,7 +16,6 @@ import {
 import { FormAlert } from "../components/FormAlert";
 import { GoogleIcon } from "../components/GoogleIcon";
 import { PasswordInput } from "../components/PasswordInput";
-import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 import {
   normalizeIdentifier,
   safeRedirect,
@@ -70,21 +69,7 @@ export default function LoginPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
-  const [identifierTouched, setIdentifierTouched] = useState(false);
-  const [passwordTouched, setPasswordTouched] = useState(false);
-  const [identifierBlurred, setIdentifierBlurred] = useState(false);
-  const [passwordBlurred, setPasswordBlurred] = useState(false);
   const googleClientId = getGoogleClientId();
-  const identifierError = useFieldErrorOnBlur(
-    identifier,
-    validateIdentifier,
-    { touched: identifierTouched, blurred: identifierBlurred },
-  );
-  const passwordError = useFieldErrorOnBlur(
-    password,
-    (value) => value ? undefined : "Vui lòng nhập mật khẩu",
-    { touched: passwordTouched, blurred: passwordBlurred },
-  );
 
   useEffect(() => {
     if (!googleClientId) return;
@@ -207,19 +192,12 @@ export default function LoginPage() {
           autoCapitalize="none"
           spellCheck={false}
           value={identifier}
-          onFocus={() => setIdentifierBlurred(false)}
           onChange={(e) => {
             setIdentifier(e.target.value);
-            setIdentifierTouched(true);
-            setIdentifierBlurred(false);
             if (errors.identifier)
               setErrors((p) => ({ ...p, identifier: undefined }));
           }}
-          onBlur={() => {
-            setIdentifierTouched(true);
-            setIdentifierBlurred(true);
-          }}
-          error={identifierError ?? errors.identifier}
+          error={errors.identifier}
         />
 
         <PasswordInput
@@ -227,19 +205,12 @@ export default function LoginPage() {
           placeholder="Nhập mật khẩu"
           autoComplete="current-password"
           value={password}
-          onFocus={() => setPasswordBlurred(false)}
           onChange={(e) => {
             setPassword(e.target.value);
-            setPasswordTouched(true);
-            setPasswordBlurred(false);
             if (errors.password)
               setErrors((p) => ({ ...p, password: undefined }));
           }}
-          onBlur={() => {
-            setPasswordTouched(true);
-            setPasswordBlurred(true);
-          }}
-          error={passwordError ?? errors.password}
+          error={errors.password}
         />
 
         <div className="text-right">

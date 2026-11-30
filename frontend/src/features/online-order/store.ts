@@ -16,6 +16,10 @@ export interface DeliveryDetails {
   phone: string;
   /** Địa chỉ đầy đủ MỘT chuỗi (đã ghép từ địa chỉ đã lưu nếu có) → delivery_address. */
   addressLine: string;
+  province?: string;
+  ward?: string;
+  district?: string;
+  addressDetail?: string;
   /** Toạ độ của địa chỉ đã lưu (nếu có) → delivery_latitude/delivery_longitude. */
   latitude?: number;
   longitude?: number;

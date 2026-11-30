@@ -1,6 +1,6 @@
 import type {
   AIForecast, AIRecommendation, ChatMessage, ChatSession, Ingredient, Inventory, InventoryLog, Invoice, InvoiceItem, InvoiceRequestInput, MenuProduct, OrderDetail, Payment, PaymentOrderAllocation,
-  LeaveRequest, ProductVariant, Recipe, Schedule, Shift, StaffProfile, Table, TableSession, Timekeeping,
+  LeaveRequest, ProductVariant, Schedule, Shift, StaffProfile, Table, TableSession, Timekeeping,
 } from '@/shared/types';
 import { BRANCH_ID, seedProducts, seedTables, type SeedProduct } from './fixtures';
 import { buildForecastSeed } from './forecast-seed';
@@ -106,7 +106,6 @@ export interface MockDb {
   unavailableVariants: Set<string>;
   /** Kho: nguyên liệu, tồn kho theo chi nhánh (có version cho optimistic locking) và nhật ký biến động. */
   ingredients: Ingredient[];
-  recipes: Recipe[];
   inventory: Inventory[];
   inventoryLogs: InventoryLog[];
   /** Dự báo AI (Intelligence service): doanh thu + tiêu thụ nguyên liệu theo ngày, gồm cả lượt chạy cũ (isLatest=false). Chỉ đọc. */
@@ -124,7 +123,7 @@ export interface MockDb {
   leaveRequests: LeaveRequest[];
   seq: {
     order: number; item: number; option: number; history: number; session: number;
-    payment: number; allocation: number; invoice: number; invoiceItem: number; cashierShift: number; inventoryLog: number; recipeItem: number;
+    payment: number; allocation: number; invoice: number; invoiceItem: number; cashierShift: number; inventoryLog: number;
     chatSession: number; chatMessage: number; timekeeping: number; cart: number; cartItem: number; onlineCart: number; address: number;
   };
 }
@@ -149,10 +148,6 @@ const createDb = (): MockDb => {
     invoiceRequests: {},
     unavailableVariants: new Set([availKey(BRANCH_ID, 41)]), // Matcha hết hàng
     ingredients: inv.ingredients,
-    recipes: [
-      { id: 1, variantId: 11, ingredientId: 1, quantityRequired: 18 },
-      { id: 2, variantId: 11, ingredientId: 4, quantityRequired: 20 },
-    ],
     inventory: inv.inventory,
     inventoryLogs: inv.logs,
     forecasts: buildForecastSeed(),
@@ -167,7 +162,6 @@ const createDb = (): MockDb => {
     seq: {
       order: 0, item: 0, option: 0, history: 0, session: 0, payment: 0, allocation: 0, invoice: 0, invoiceItem: 0, cashierShift: 0,
       inventoryLog: inv.logs.length, chatSession: 0, chatMessage: 0, timekeeping: 0, cart: 0, cartItem: 0, onlineCart: 0, address: 0,
-      recipeItem: 2,
     },
   };
 };

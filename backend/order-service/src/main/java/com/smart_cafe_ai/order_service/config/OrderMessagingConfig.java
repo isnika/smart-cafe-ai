@@ -8,6 +8,17 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class OrderMessagingConfig {
     public static final String EXCHANGE="smart-cafe.order";
     @Bean public TopicExchange orderExchange(){return new TopicExchange(EXCHANGE,true,false);}
+    // Declare the Inventory subscription from the producer as well, so events
+    // remain routable while the Inventory service is temporarily offline.
+    @Bean public Declarables inventoryPreparingTopology(){
+        var exchange=new TopicExchange(EXCHANGE,true,false);
+        var dlx=new DirectExchange("smart-cafe.inventory.dlx",true,false);
+        var queue=QueueBuilder.durable("inventory.order.preparing.v1").withArgument("x-single-active-consumer",true)
+                .deadLetterExchange(dlx.getName()).deadLetterRoutingKey("inventory.order.preparing.v1").build();
+        var dlq=QueueBuilder.durable("inventory.order.preparing.v1.dlq").build();
+        return new Declarables(dlx,queue,dlq,BindingBuilder.bind(queue).to(exchange).with("order.#"),
+                BindingBuilder.bind(dlq).to(dlx).with("inventory.order.preparing.v1"));
+    }
     @Configuration @ConditionalOnProperty(name="app.order-events.consumer-enabled",havingValue="true")
     public static class Consumers {
         public static final String PAYMENT_QUEUE="order.payment.events.v1",STORE_QUEUE="order.store.events.v1";

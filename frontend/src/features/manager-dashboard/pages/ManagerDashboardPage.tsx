@@ -13,7 +13,6 @@ import { DAY_ORDERS_PAGE_SIZE, useDayOrders } from '@/features/staff-dashboard/h
 import { computeDayStats } from '@/features/staff-dashboard/stats';
 import { HourlyRevenueChart } from '../components/HourlyRevenueChart';
 import { LowStockCard } from '../components/LowStockCard';
-import { OrderSummarySection } from '../components/OrderSummarySection';
 import { OrderMixCard } from '../components/OrderMixCard';
 import { SectionEmpty, SectionError, StaleNote } from '../components/SectionState';
 import { averageOrderValue, cancelRate, formatPercent, orderMix, revenueByHour } from '../model';
@@ -109,11 +108,9 @@ export default function ManagerDashboardPage() {
         </div>
       </div>
 
-      <OrderSummarySection branchId={branchId} />
-
       {truncated && (
         <p className="text-caption text-gray-500">
-          Các chỉ số hôm nay và biểu đồ giờ tính trên {DAY_ORDERS_PAGE_SIZE} đơn gần nhất (hệ thống có {orders.data?.total} đơn); thống kê theo khoảng thời gian dùng tổng hợp toàn bộ đơn của chi nhánh.
+          Số liệu đơn tính trên {DAY_ORDERS_PAGE_SIZE} đơn gần nhất trong chi nhánh (hệ thống có {orders.data?.total} đơn); chưa có API thống kê theo ngày.
         </p>
       )}
 

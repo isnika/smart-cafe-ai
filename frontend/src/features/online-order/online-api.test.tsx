@@ -270,6 +270,7 @@ describe('địa chỉ giao hàng', () => {
     expect(formatDeliveryAddress({ ...a, district: ' Quận 1 ' })).toBe('12 Lê Lợi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh');
     expect(addressToDelivery(a)).toEqual({
       receiverName: 'Nguyễn Văn A', phone: '0901234567', addressLine: '12 Lê Lợi, Phường Bến Thành, TP. Hồ Chí Minh', latitude: 10.7769, longitude: 106.6951,
+      province: 'TP. Hồ Chí Minh', ward: 'Phường Bến Thành', district: '', addressDetail: '12 Lê Lợi',
     });
     expect('latitude' in addressToDelivery({ ...a, latitude: null })).toBe(false);
   });

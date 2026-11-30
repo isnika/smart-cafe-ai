@@ -169,43 +169,6 @@ export const orderReadV1Handlers = [
     const branchId = [...best].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 1;
     return ok(branchId);
   })),
-  // GET /orders/summary?branch_id=&from=&to= — unpaginated, branch-scoped composition.
-  http.get(url('/orders/summary'), guardedV1(({ request }) => {
-    const viewer = staffOf(request);
-    const sp = new URL(request.url).searchParams;
-    const requestedBranch = sp.has('branch_id') ? intParam(sp, 'branch_id', 1, 1) : viewer.branchId;
-    if (requestedBranch === null) fail(400, 'VALIDATION_ERROR', 'branch_id là bắt buộc');
-    if (viewer.roleName !== 'Admin' && requestedBranch !== viewer.branchId) fail(403, 'FORBIDDEN', 'Không có quyền xem đơn của chi nhánh này');
-    const from = instantParam(sp, 'from');
-    const to = instantParam(sp, 'to');
-    if (from !== undefined && to !== undefined && from > to) fail(400, 'VALIDATION_ERROR', 'from phải <= to');
-    const rows = db.orders
-      .filter((order) => order.branchId === requestedBranch)
-      .filter((order) => from === undefined || utcMs(order.createdAt) >= from)
-      .filter((order) => to === undefined || utcMs(order.createdAt) <= to);
-    const byStatus = new Map<string, number>();
-    const bySource = new Map<string, number>();
-    const byFulfillment = new Map<string, number>();
-    let totalRevenue = 0;
-    let completedOrders = 0;
-    for (const order of rows) {
-      byStatus.set(order.status, (byStatus.get(order.status) ?? 0) + 1);
-      bySource.set(order.orderSource, (bySource.get(order.orderSource) ?? 0) + 1);
-      byFulfillment.set(order.fulfillmentType, (byFulfillment.get(order.fulfillmentType) ?? 0) + 1);
-      if (order.status === 'Completed') {
-        totalRevenue += order.finalAmount;
-        completedOrders += 1;
-      }
-    }
-    return ok({
-      total_orders: rows.length,
-      completed_orders: completedOrders,
-      total_revenue: totalRevenue,
-      by_status: [...byStatus].map(([status, count]) => ({ status, count })),
-      by_source: [...bySource].map(([order_source, count]) => ({ order_source, count })),
-      by_fulfillment: [...byFulfillment].map(([fulfillment_type, count]) => ({ fulfillment_type, count })),
-    });
-  })),
   // GET /orders?branch_id=&page=&size=&sort= — Manager/Staff branch scoped list.
   http.get(url('/orders'), guardedV1(({ request }) => {
     const viewer = staffOf(request);

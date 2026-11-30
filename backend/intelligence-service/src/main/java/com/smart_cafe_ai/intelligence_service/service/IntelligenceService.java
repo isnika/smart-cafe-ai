@@ -58,7 +58,6 @@ public class IntelligenceService {
      * ghi đè user_id bằng subject trích xuất từ JWT token.
      */
     public RecommendationResponse getRecommendations(RecommendationRequest request, String authorization, Integer branchId) {
-        normalizeRecommendationRequest(request);
         request.setUserId(null);
         if (authorization != null && authorization.startsWith("Bearer ")) {
             String token = authorization.substring(7);
@@ -68,21 +67,6 @@ public class IntelligenceService {
             }
         }
         return aiServiceClient.recommend(request, authorization, branchId);
-    }
-
-    private void normalizeRecommendationRequest(RecommendationRequest request) {
-        if (request.getDiscovery() == null) {
-            request.setDiscovery(false);
-        }
-        if (request.getTopK() == null) {
-            request.setTopK(5);
-        }
-        if (request.getTopK() < 1 || request.getTopK() > 50) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "top_k phải nằm trong khoảng từ 1 đến 50");
-        }
-        if ("similar".equalsIgnoreCase(request.getMode()) && request.getProductId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "mode=similar yêu cầu product_id");
-        }
     }
 
     /**

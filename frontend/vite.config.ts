@@ -60,26 +60,6 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/payments/, '/api/v1/payments'),
       },
-      '/cashier-shifts': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/cashier-shifts/, '/api/v1/cashier-shifts'),
-      },
-      '/invoices': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/invoices/, '/api/v1/invoices'),
-      },
-      '/leave-requests': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/leave-requests/, '/api/v1/leave-requests'),
-      },
-      '/timekeeping': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/timekeeping/, '/api/v1/timekeeping'),
-      },
       '/notifications': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
         changeOrigin: true,

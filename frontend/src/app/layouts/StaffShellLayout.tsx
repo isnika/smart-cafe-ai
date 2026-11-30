@@ -1,7 +1,6 @@
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   BarChart3,
-  Banknote,
   Boxes,
   ClipboardList,
   Coffee,
@@ -16,7 +15,7 @@ import {
   Users,
   CalendarDays,
   Tags,
-  BookOpen,
+  ChefHat,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
@@ -24,7 +23,6 @@ import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
-import { accountRoleLabelFromRaw, staffWorkRoleFromRaw } from "@/shared/lib/role-label";
 
 interface NavItem {
   to: string;
@@ -45,9 +43,13 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/manager/orders", label: "Đơn hàng", icon: ClipboardList },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
-    { to: "/manager/recipes", label: "Công thức", icon: BookOpen },
+    { to: "/manager/recipes", label: "Công thức", icon: ChefHat },
     { to: "/manager/forecast", label: "Dự báo AI", icon: Sparkles },
-    { to: "/manager/leave-requests", label: "Duyệt nghỉ phép", icon: CalendarDays },
+    {
+      to: "/manager/leave-requests",
+      label: "Duyệt nghỉ phép",
+      icon: CalendarDays,
+    },
     { to: "/manager/schedules", label: "Ca làm việc", icon: CalendarDays },
   ],
   Admin: [
@@ -60,6 +62,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin/categories", label: "Danh mục", icon: Tags },
     { to: "/admin/menus", label: "Thực đơn chi nhánh", icon: ClipboardList },
     { to: "/admin/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/admin/recipes", label: "Công thức", icon: ChefHat },
     { to: "/admin/users", label: "Tài khoản & Quyền", icon: Users },
     { to: "/admin/schedules", label: "Ca làm việc", icon: CalendarDays },
   ],
@@ -115,49 +118,15 @@ function NavItems({
 export function StaffShellLayout() {
   const user = useAuthStore((s) => s.user);
   const roleName = useAuthStore((s) => s.roleName);
-  const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const location = useLocation();
-  const workRole = staffWorkRoleFromRaw(roleNameRaw);
-  const activeOrders = useActiveOrderCount(roleName === "Staff" && workRole !== 'cashier');
-  const isSharedStaffPath = location.pathname === '/staff/leave' || location.pathname === '/staff/checkin';
-  const isStaffOrderPath =
-    location.pathname === '/staff/queue' || location.pathname.startsWith('/staff/orders/');
-  const isWaiter = roleName === 'Staff' && workRole !== 'cashier' && workRole !== 'barista';
+  const activeOrders = useActiveOrderCount(roleName === "Staff");
 
   if (!user || !roleName || roleName === "Customer") return null;
-  if (
-    (workRole === 'cashier' &&
-      location.pathname !== '/staff' &&
-      location.pathname !== '/staff/tables' &&
-      !isSharedStaffPath) ||
-    ((workRole === 'barista' || isWaiter) &&
-      location.pathname !== '/staff' &&
-      !isStaffOrderPath &&
-      !isSharedStaffPath)
-  ) {
-    return <Navigate to={workRole === 'cashier' ? '/staff' : '/staff/queue'} replace />;
-  }
-
-  const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? (isWaiter ? 'Phục vụ' : roleLabel[roleName]);
-  const staffItems: NavItem[] | null =
-    workRole === 'cashier'
-      ? [
-          { to: '/staff', label: 'Thu ngân', icon: Banknote, end: true },
-          { to: '/staff/tables', label: 'Bàn & phiên', icon: LayoutGrid },
-          { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
-          { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
-        ]
-      : workRole === 'barista'
-        ? [
-            { to: '/staff/queue', label: 'Hàng đợi pha chế', icon: Coffee },
-            { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
-            { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
-          ]
-        : null;
-  const items = (staffItems ?? navByRole[roleName]).map((i) =>
-    i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
+  const items = navByRole[roleName].map((i) =>
+    i.to === "/staff/queue" && activeOrders.data
+      ? { ...i, badge: activeOrders.data }
+      : i,
   );
 
   const logoutButton = (
@@ -182,16 +151,24 @@ export function StaffShellLayout() {
             <Coffee className="size-5" aria-hidden />
           </span>
           <div className="leading-tight">
-            <p className="font-heading font-semibold text-gray-900">Smart Cafe</p>
-            <p className="text-caption uppercase tracking-wide text-primary-700">{accountRoleLabel} portal</p>
+            <p className="font-heading font-semibold text-gray-900">
+              Smart Cafe
+            </p>
+            <p className="text-caption uppercase tracking-wide text-primary-700">
+              {roleLabel[roleName]} portal
+            </p>
           </div>
         </div>
         <nav aria-label="Điều hướng nhân viên" className="flex flex-col gap-1">
           <NavItems items={items} />
         </nav>
         <div className="mt-auto border-t border-primary-100 pt-3">
-          <p className="truncate px-1 font-medium text-gray-900">{user.fullName}</p>
-          <p className="px-1 text-caption text-gray-500">{accountRoleLabel}</p>
+          <p className="truncate px-1 font-medium text-gray-900">
+            {user.fullName}
+          </p>
+          <p className="px-1 text-caption text-gray-500">
+            {roleLabel[roleName]}
+          </p>
           <div className="mt-1">{logoutButton}</div>
         </div>
       </aside>
@@ -201,11 +178,14 @@ export function StaffShellLayout() {
         <header className="flex items-center justify-between bg-white px-4 py-3 shadow-sticky md:hidden">
           <div>
             <p className="font-medium">{user.fullName}</p>
-            <p className="text-caption text-gray-500">{accountRoleLabel}</p>
+            <p className="text-caption text-gray-500">{roleLabel[roleName]}</p>
           </div>
           {logoutButton}
         </header>
-        <nav aria-label="Điều hướng nhân viên" className="flex gap-1 overflow-x-auto border-b border-gray-200 bg-white px-2 py-2 md:hidden">
+        <nav
+          aria-label="Điều hướng nhân viên"
+          className="flex gap-1 overflow-x-auto border-b border-gray-200 bg-white px-2 py-2 md:hidden"
+        >
           <NavItems items={items} horizontal />
         </nav>
 
