@@ -7,13 +7,15 @@ import { formatVnd } from "@/shared/lib";
 import type { FulfillmentType, OrderDetail } from "@/shared/types";
 import { Button, Skeleton } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
+import { useAuthStore } from "@/features/auth/store";
+import { staffRoleLabel, staffWorkRoleFromRaw } from "@/shared/lib/staff-role";
+import { BARISTA_QUEUE_COLUMNS, WAITER_QUEUE_COLUMNS } from "../status";
 import { OrderCard } from "../components/OrderCard";
 import { useOrderQueue } from "../hooks/useOrders";
 import {
   COLUMN_STYLE,
   FULFILLMENT_LABEL,
   itemCount,
-  QUEUE_COLUMNS,
   STATUS_LABEL,
   timeLabel,
   whereLabel,
@@ -36,7 +38,12 @@ const pill = (active: boolean) =>
   );
 
 export default function OrderQueuePage() {
-  const queue = useOrderQueue();
+  const roleNameRaw = useAuthStore((state) => state.roleNameRaw);
+  const workRole = staffWorkRoleFromRaw(roleNameRaw);
+  const roleLabel = staffRoleLabel(roleNameRaw);
+  const isBarista = workRole === "barista";
+  const columns = isBarista ? BARISTA_QUEUE_COLUMNS : WAITER_QUEUE_COLUMNS;
+  const queue = useOrderQueue(columns);
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -61,8 +68,15 @@ export default function OrderQueuePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-caption text-gray-500">Nhân viên / Live Queue</p>
-          <h1 className="text-h2 text-gray-900">Hàng đợi chế biến</h1>
+          <p className="text-caption text-gray-500">{roleLabel} / Đơn đang hoạt động</p>
+          <h1 className="text-h2 text-gray-900">
+            {isBarista ? "Hàng đợi pha chế" : "Hàng đợi phục vụ"}
+          </h1>
+          <p className="mt-1 text-body text-gray-600">
+            {isBarista
+              ? "Ưu tiên đơn cũ trước và cập nhật tiến độ pha chế."
+              : "Theo dõi đơn tại quán, mang đi và giao hàng cần phục vụ."}
+          </p>
         </div>
         <label className="relative w-full max-w-xs">
           <span className="sr-only">Tìm mã đơn hoặc tên bàn</span>
@@ -126,7 +140,7 @@ export default function OrderQueuePage() {
 
       {queue.isPending && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-busy>
-          {QUEUE_COLUMNS.map((c) => (
+          {columns.map((c) => (
             <Skeleton key={c} className="h-48" />
           ))}
         </div>
@@ -154,7 +168,7 @@ export default function OrderQueuePage() {
         </div>
       )}
 
-      {queue.isSuccess && orders.length === 0 && (
+      {queue.isSuccess && orders.length === 0 && view === "list" && (
         <p
           role="status"
           className="rounded-lg border border-dashed border-gray-300 bg-white py-12 text-center text-gray-500"
@@ -165,9 +179,9 @@ export default function OrderQueuePage() {
         </p>
       )}
 
-      {queue.isSuccess && orders.length > 0 && view === "kanban" && (
+      {queue.isSuccess && view === "kanban" && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {QUEUE_COLUMNS.map((status) => {
+          {columns.map((status) => {
             const col = orders.filter((o) => o.status === status);
             return (
               <section

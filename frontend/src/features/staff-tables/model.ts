@@ -61,15 +61,16 @@ export function tableLabelOf(session: Pick<StaffTableSession, 'tableId' | 'table
   return number ? `Bàn ${number}` : `Bàn #${session.tableId}`;
 }
 
-/** Đếm theo status do server trả (không suy diễn): bàn status=null không thuộc nhóm nào. */
-export function countTables(tables: readonly StaffTable[]): { empty: number; occupied: number; unknown: number } {
+/** Bàn đang Occupied khi có phiên Active/Payment_Pending; phiên là dữ liệu nguồn cho BE hiện tại. */
+export function countTables(
+  tables: readonly StaffTable[],
+  openSessions: readonly StaffTableSession[],
+): { empty: number; occupied: number } {
   let empty = 0;
   let occupied = 0;
-  let unknown = 0;
   for (const t of tables) {
-    if (t.status === 'Empty') empty += 1;
-    else if (t.status === 'Occupied') occupied += 1;
-    else unknown += 1;
+    if (openSessions.some((session) => session.tableId === t.id)) occupied += 1;
+    else empty += 1;
   }
-  return { empty, occupied, unknown };
+  return { empty, occupied };
 }

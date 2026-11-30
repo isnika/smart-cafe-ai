@@ -68,77 +68,62 @@ const paidOnline = () =>
   });
 
 describe("/staff — Dashboard", () => {
-  it("Staff mở được Dashboard: thẻ thống kê khớp dữ liệu đơn, mặc định tab Tổng quan", async () => {
+  it("thu ngân thấy đúng nhãn vai trò và đi thẳng vào quầy thanh toán", async () => {
     renderApp("/staff");
-    const total = await screen.findByRole("group", {
-      name: "Tổng đơn hôm nay",
-    });
-    expect(
-      within(total).getByText(
-        String(computeDayStats(db.orders, Date.now()).total),
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("tab", { name: "Tổng quan ca", selected: true }),
-    ).toBeTruthy();
-    expect(screen.getByText(/đơn đang chờ thu tại quầy/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Quầy thu ngân" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Thu ngân" })).toBeTruthy();
+    expect(screen.getAllByText("Thu ngân", { exact: true }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Bàn & phiên" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("tablist", { name: "Khu vực làm việc" })).toBeNull();
   });
 
-  it("lỗi tải thống kê → có thông báo và Thử lại", async () => {
-    server.use(
-      http.get(url("/orders"), () =>
-        HttpResponse.json(
-          {
-            success: false,
-            error: { code: "INTERNAL_ERROR", message: "Máy chủ lỗi" },
-          },
-          { status: 500 },
-        ),
-      ),
-    );
+  it("phục vụ chỉ thấy chức năng cần thiết và bị chuyển khỏi khu vực thu ngân/bàn", async () => {
+    loginAs("Staff", { id: "u-staff", branchId: 1, roleNameRaw: "ROLE_STAFF" });
     renderApp("/staff");
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Máy chủ lỗi",
-    );
-    server.resetHandlers();
-    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
-    expect(
-      await screen.findByRole("group", { name: "Đang xử lý" }),
-    ).toBeTruthy();
-  });
-
-  it("chuyển sang Thu ngân bằng tab và bằng link ?tab=cashier", async () => {
-    const { router } = renderApp("/staff");
-    expect(
-      await screen.findByRole("heading", { name: "Hàng đợi phục vụ" }),
-    ).toBeTruthy();
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/staff/queue"),
-    );
-    expect(
-      screen.getAllByRole("link", { name: /^Phục vụ/ }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByRole("link", { name: "Lịch & nghỉ phép" }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByRole("link", { name: "Check-in QR" }).length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByRole("link", { name: "Thu ngân" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Hàng đợi phục vụ" })).toBeTruthy();
+    expect(screen.getAllByText("Phục vụ", { exact: true }).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("region", { name: "Mới nhận" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Sẵn sàng trả món" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Đang pha chế" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Quầy thu ngân" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Bàn & phiên" })).toBeNull();
 
     cleanup();
     loginAs("Staff", { id: "u-staff", branchId: 1, roleNameRaw: "ROLE_STAFF" });
-    const denied = renderApp("/staff/tables");
-    expect(
-      await screen.findByRole("heading", { name: "Hàng đợi phục vụ" }),
-    ).toBeTruthy();
-    await waitFor(() =>
-      expect(denied.router.state.location.pathname).toBe("/staff/queue"),
-    );
-    expect(
-      screen.queryByRole("heading", { name: "Bàn & phiên bàn" }),
-    ).toBeNull();
+    const { router } = renderApp("/staff/tables");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/staff/queue"));
+    expect(screen.queryByRole("heading", { name: "Bàn & phiên bàn" })).toBeNull();
+  });
+
+  it("pha chế thấy đúng nhãn vai trò và hàng đợi chuyên biệt", async () => {
+    cleanup();
+    loginAs("Staff", { id: "u-staff", branchId: 1, roleNameRaw: "ROLE_BARISTA" });
+    renderApp("/staff");
+    expect(await screen.findByRole("heading", { name: "Hàng đợi pha chế" })).toBeTruthy();
+    expect(screen.getAllByText("Pha chế", { exact: true }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^Hàng đợi pha chế/ }).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("region", { name: "Đã xác nhận" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Đang pha chế" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Mới nhận" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Quầy thu ngân" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Bàn & phiên" })).toBeNull();
+  });
+
+  it("chỉ cho phép từng vai trò thao tác các bước đơn thuộc nghiệp vụ của mình", async () => {
+    const preparing = db.orders.find((order) => order.status === "Preparing")!;
+    loginAs("Staff", { id: "u-staff", branchId: 1, roleNameRaw: "ROLE_STAFF" });
+    renderApp(`/staff/orders/${preparing.id}`);
+    expect(await screen.findByRole("heading", { name: "Chi tiết đơn hàng" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bắt đầu pha chế" })).toBeNull();
+
+    cleanup();
+    const pending = db.orders.find((order) => order.status === "Pending")!;
+    loginAs("Staff", { id: "u-staff", branchId: 1, roleNameRaw: "ROLE_BARISTA" });
+    renderApp(`/staff/orders/${pending.id}`);
+    expect(await screen.findByRole("heading", { name: "Chi tiết đơn hàng" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Xác nhận đơn" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Tài chính" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xác nhận đã thu tiền (COD)" })).toBeNull();
   });
 
   it("thu ngân vào được màn bàn & phiên bàn", async () => {

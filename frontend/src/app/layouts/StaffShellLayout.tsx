@@ -1,6 +1,7 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
+  Banknote,
   Boxes,
   ClipboardList,
   Coffee,
@@ -23,6 +24,8 @@ import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
+import { staffRoleLabel, staffWorkRoleFromRaw } from "@/shared/lib/staff-role";
+import { BARISTA_QUEUE_COLUMNS, WAITER_QUEUE_COLUMNS } from "@/features/order-queue/status";
 
 interface NavItem {
   to: string;
@@ -118,16 +121,63 @@ function NavItems({
 export function StaffShellLayout() {
   const user = useAuthStore((s) => s.user);
   const roleName = useAuthStore((s) => s.roleName);
+  const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const activeOrders = useActiveOrderCount(roleName === "Staff");
+  const location = useLocation();
+  const staffRole = roleName === "Staff" ? staffWorkRoleFromRaw(roleNameRaw) : null;
+  const queueColumns = staffRole === "barista" ? BARISTA_QUEUE_COLUMNS : WAITER_QUEUE_COLUMNS;
+  const activeOrders = useActiveOrderCount(
+    roleName === "Staff" && staffRole !== "cashier",
+    queueColumns,
+  );
 
   if (!user || !roleName || roleName === "Customer") return null;
-  const items = navByRole[roleName].map((i) =>
+  const staffLabel = staffRole ? staffRoleLabel(roleNameRaw) : null;
+  const sharedStaffItems: NavItem[] = [
+    { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
+    { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
+  ];
+  const staffItems: NavItem[] | null =
+    staffRole === "cashier"
+      ? [
+          { to: "/staff", label: "Quầy thu ngân", icon: Banknote, end: true },
+          { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
+          ...sharedStaffItems,
+        ]
+      : staffRole === "barista"
+        ? [
+            { to: "/staff/queue", label: "Hàng đợi pha chế", icon: ChefHat },
+            ...sharedStaffItems,
+          ]
+        : staffRole === "waiter"
+          ? [
+              { to: "/staff/queue", label: "Phục vụ", icon: ClipboardList },
+              ...sharedStaffItems,
+            ]
+          : null;
+  const isSharedStaffPath =
+    location.pathname === "/staff/checkin" || location.pathname === "/staff/leave";
+  const isStaffOrderPath =
+    location.pathname === "/staff/queue" || location.pathname.startsWith("/staff/orders/");
+  if (
+    (staffRole === "cashier" &&
+      location.pathname !== "/staff" &&
+      location.pathname !== "/staff/tables" &&
+      !isSharedStaffPath) ||
+    ((staffRole === "waiter" || staffRole === "barista") &&
+      !isStaffOrderPath &&
+      !isSharedStaffPath)
+  ) {
+    return <Navigate to={staffRole === "cashier" ? "/staff" : "/staff/queue"} replace />;
+  }
+
+  const items = (staffItems ?? navByRole[roleName]).map((i) =>
     i.to === "/staff/queue" && activeOrders.data
       ? { ...i, badge: activeOrders.data }
       : i,
   );
+  const visibleRoleLabel = staffLabel ?? roleLabel[roleName];
 
   const logoutButton = (
     <Button
@@ -155,7 +205,7 @@ export function StaffShellLayout() {
               Smart Cafe
             </p>
             <p className="text-caption uppercase tracking-wide text-primary-700">
-              {roleLabel[roleName]} portal
+              {visibleRoleLabel} portal
             </p>
           </div>
         </div>
@@ -167,7 +217,7 @@ export function StaffShellLayout() {
             {user.fullName}
           </p>
           <p className="px-1 text-caption text-gray-500">
-            {roleLabel[roleName]}
+            {visibleRoleLabel}
           </p>
           <div className="mt-1">{logoutButton}</div>
         </div>
@@ -178,7 +228,7 @@ export function StaffShellLayout() {
         <header className="flex items-center justify-between bg-white px-4 py-3 shadow-sticky md:hidden">
           <div>
             <p className="font-medium">{user.fullName}</p>
-            <p className="text-caption text-gray-500">{roleLabel[roleName]}</p>
+            <p className="text-caption text-gray-500">{visibleRoleLabel}</p>
           </div>
           {logoutButton}
         </header>

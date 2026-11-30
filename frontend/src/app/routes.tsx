@@ -73,7 +73,7 @@ export const to = {
   dineInTable: (tableCode: string) => `/dine-in/table/${tableCode}`,
   counterPayment: (orderId: string) => `/dine-in/pay/counter/${orderId}`,
   staffOrder: (orderId: string) => `/staff/orders/${orderId}`,
-  // Tab Thu ngân nằm trong Dashboard, không có route riêng
+  // Thu ngân làm việc tại quầy trong /staff.
   staffCashier: () => `/staff?tab=cashier`,
 } as const;
 

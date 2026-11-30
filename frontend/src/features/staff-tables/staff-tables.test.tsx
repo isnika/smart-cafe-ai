@@ -70,7 +70,7 @@ describe('Trang Bàn & phiên bàn (Thu ngân)', () => {
       useAuthStore.getState().clear();
       const session = await identityApi.login({ identifier: 'staff@smartcafe.vn', password: MOCK_PASSWORD });
       useAuthStore.getState().applySession(session);
-      useAuthStore.setState({ roleNameRaw: 'ROLE_CASHIER' });
+      useAuthStore.setState({ roleNameRaw: 'ROLE_CASHIER', user: { ...session.user, roleNameRaw: 'ROLE_CASHIER' } });
       expect(useAuthStore.getState().branchId).toBeNull();
       renderApp('/staff/tables');
       expect(await screen.findByRole('heading', { name: 'Bàn & phiên bàn' })).toBeTruthy();
@@ -80,7 +80,7 @@ describe('Trang Bàn & phiên bàn (Thu ngân)', () => {
     }
   });
 
-  it('hiển thị trạng thái bàn đúng như server trả, không suy từ phiên', async () => {
+  it('xác định trạng thái bàn từ các phiên đang mở khi API danh sách bàn không trả status', async () => {
     addSession(2, 'Payment_Pending'); // phiên mở ở bàn 2…
     server.use(
       http.get(url('/branches/:id/tables'), () =>
@@ -89,20 +89,18 @@ describe('Trang Bàn & phiên bàn (Thu ngân)', () => {
           meta: null,
           trace_id: 't',
           data: [
-            // …nhưng server nói bàn 2 Empty, bàn 1 Occupied (dù không có phiên) và bàn 3 không có status.
-            { id: 1, branch_id: 1, table_number: '01', qr_code: 'a', is_active: true, status: 'Occupied', open_session_id: null },
-            { id: 2, branch_id: 1, table_number: '02', qr_code: 'b', is_active: true, status: 'Empty', open_session_id: null },
+            { id: 1, branch_id: 1, table_number: '01', qr_code: 'a', is_active: true },
+            { id: 2, branch_id: 1, table_number: '02', qr_code: 'b', is_active: true },
             { id: 3, branch_id: 1, table_number: '03', qr_code: 'c', is_active: true },
           ],
         }),
       ),
     );
     renderApp('/staff/tables');
-    await tablesLoaded();
-    expect(tile('Bàn 01: Đang có khách')).toBeTruthy();
-    expect(tile('Bàn 02: Trống')).toBeTruthy();
-    expect(tile('Bàn 03: Không rõ trạng thái')).toBeTruthy();
-    expect(screen.getByText('Trống 1 · Đang có khách 1 · Không rõ 1')).toBeTruthy();
+    await waitFor(() => expect(tile('Bàn 02: Đang có khách')).toBeTruthy());
+    expect(tile('Bàn 01: Trống')).toBeTruthy();
+    expect(tile('Bàn 03: Trống')).toBeTruthy();
+    expect(screen.getByText('Trống 2 · Đang có khách 1')).toBeTruthy();
   });
 
   it('hiển thị Empty/Occupied và bàn tạm ngưng từ dữ liệu mock của server', async () => {
@@ -112,7 +110,7 @@ describe('Trang Bàn & phiên bàn (Thu ngân)', () => {
     expect(tile('Bàn 01: Đang có khách')).toBeTruthy();
     expect(tile('Bàn 02: Trống')).toBeTruthy();
     expect(tile('Bàn 06: Trống, tạm ngưng')).toBeTruthy();
-    expect(screen.getByText('Phiên #1')).toBeTruthy(); // open_session_id từ server
+    expect(screen.getByText('Phiên #1')).toBeTruthy(); // lấy id từ phiên đang mở
   });
 
   it('lọc phiên: mặc định Chờ thanh toán (status gửi lên server), đổi sang Đang mở / Đã hoàn tất', async () => {

@@ -43,6 +43,8 @@ export interface User {
   roleId: number;
   /** Tên vai trò theo UserResponse.role_name từ Identity API. */
   roleName?: RoleName;
+  /** Tên vai trò gốc từ Identity/JWT, dùng để phân biệt các loại Staff. */
+  roleNameRaw?: string;
   /** Chi nhánh được gán cho tài khoản nhân viên/quản lý. */
   branchId?: number | null;
   status: UserStatus;
