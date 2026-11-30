@@ -17,7 +17,6 @@ interface Persisted {
   accessToken: string;
   refreshToken: string | null;
   roleName: RoleName;
-  roleNameRaw: string | null;
   branchId: number | null;
 }
 
@@ -31,7 +30,6 @@ function load(): Persisted | null {
       accessToken: p.accessToken,
       refreshToken: p.refreshToken ?? null,
       roleName: p.roleName,
-      roleNameRaw: typeof p.roleNameRaw === 'string' ? p.roleNameRaw : null,
       branchId: p.branchId ?? null,
     };
   } catch {
@@ -55,7 +53,6 @@ interface AuthState {
   refreshToken: string | null;
   user: User | null;
   roleName: RoleName | null;
-  roleNameRaw: string | null;
   branchId: number | null;
 
   login: (input: LoginInput) => Promise<AuthSession>;
@@ -87,7 +84,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   refreshToken: saved?.refreshToken ?? null,
   user: null,
   roleName: saved?.roleName ?? null,
-  roleNameRaw: saved?.roleNameRaw ?? null,
   branchId: saved?.branchId ?? null,
 
   login: async (input) => {
@@ -110,7 +106,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       accessToken: session.accessToken,
       refreshToken: session.refreshToken ?? null,
       roleName: session.roleName,
-      roleNameRaw: session.roleNameRaw ?? session.user.roleNameRaw ?? null,
       branchId,
     });
     set({
@@ -119,7 +114,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       refreshToken: session.refreshToken ?? null,
       user: session.user,
       roleName: session.roleName,
-      roleNameRaw: session.roleNameRaw ?? session.user.roleNameRaw ?? null,
       branchId,
     });
     if (session.roleName === 'Customer') void import('@/features/online-order/cart-session').then(m => m.loadOnlineCartSession(session.user.id));
@@ -133,8 +127,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Phiên đã bị clear / đổi tài khoản trong lúc chờ → bỏ kết quả cũ
       if (get().refreshToken !== rt) return false;
       const next = { accessToken: t.accessToken, refreshToken: t.refreshToken ?? rt };
-      const { roleName, roleNameRaw, branchId } = get();
-      if (roleName) save({ ...next, roleName, roleNameRaw, branchId });
+      const { roleName, branchId } = get();
+      if (roleName) save({ ...next, roleName, branchId });
       set(next);
       return true;
     } catch {
@@ -166,12 +160,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (get().accessToken !== token) return;
       const roleName = identityApi.roleFromUser(user) ?? get().roleName;
       if (!roleName) throw new Error('API /users/me không trả về vai trò hợp lệ');
-      const roleNameRaw = user.roleNameRaw ?? get().roleNameRaw;
       const branchId = user.branchId !== undefined ? user.branchId : get().branchId;
       changeOnlineCartOwner(roleName === 'Customer' ? user.id : null);
       if (roleName === 'Customer') useOnlineCartStore.setState({ syncStatus: 'loading' });
-      save({ accessToken: token, refreshToken: get().refreshToken, roleName, roleNameRaw, branchId });
-      set({ user, roleName, roleNameRaw, branchId, status: 'authenticated' });
+      save({ accessToken: token, refreshToken: get().refreshToken, roleName, branchId });
+      set({ user, roleName, branchId, status: 'authenticated' });
       if (roleName === 'Customer') void import('@/features/online-order/cart-session').then(m => m.loadOnlineCartSession(user.id));
     } catch {
       // HTTP client đã thử refresh một lần khi /me trả 401. Nếu refresh thất bại,
@@ -183,6 +176,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   clear: () => {
     changeOnlineCartOwner(null);
     save(null);
-    set({ status: 'anonymous', accessToken: null, refreshToken: null, user: null, roleName: null, roleNameRaw: null, branchId: null });
+    set({ status: 'anonymous', accessToken: null, refreshToken: null, user: null, roleName: null, branchId: null });
   },
 }));

@@ -43,8 +43,6 @@ export interface User {
   roleId: number;
   /** Tên vai trò theo UserResponse.role_name từ Identity API. */
   roleName?: RoleName;
-  /** role_name gốc từ Identity API, ví dụ ROLE_CASHIER. */
-  roleNameRaw?: string;
   /** Chi nhánh được gán cho tài khoản nhân viên/quản lý. */
   branchId?: number | null;
   status: UserStatus;
@@ -84,8 +82,6 @@ export interface AuthSession {
   refreshToken?: string | null;
   user: User;
   roleName: RoleName;
-  /** role_name gốc từ response, ví dụ ROLE_CASHIER hoặc ROLE_BARISTA. */
-  roleNameRaw?: string;
   /** Chi nhánh được Identity trả về trong user.branch_id của tài khoản nhân viên. */
   branchId?: number | null;
 }

@@ -6,7 +6,6 @@ import { listProvinces, listWards } from '@/features/profile/locations';
 import { formatDeliveryAddress } from '../address';
 import { normalizeDelivery, validateDelivery, type DeliveryErrors } from '../delivery';
 import type { DeliveryDetails } from '../store';
-import { useFieldErrorOnBlur } from '@/shared/hooks/useFieldErrorOnBlur';
 
 /** Form nhập/sửa thông tin nhận hàng (nút "Thay đổi" ở checkout). */
 export function DeliveryModal({
@@ -40,27 +39,9 @@ function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; 
   const wards = useQuery({ queryKey: ['locations-v2', 'wards', selectedProvince], enabled: !!selectedProvince, queryFn: ({ signal }) => listWards(selectedProvince, signal), staleTime: 3600000 });
   const wardMatches = wards.data?.filter((w) => w.name === draft.ward) ?? [];
   const selectedWard = wardCode || (wardMatches.length === 1 ? wardMatches[0].code : '');
-  const [edited, setEdited] = useState<Partial<Record<'receiverName' | 'phone' | 'addressDetail', boolean>>>({});
-  const [blurred, setBlurred] = useState<Partial<Record<'receiverName' | 'phone' | 'addressDetail', boolean>>>({});
-  const receiverNameError = useFieldErrorOnBlur(
-    draft.receiverName,
-    (value) => validateDelivery({ ...draft, receiverName: value }).receiverName,
-    { touched: !!edited.receiverName, blurred: !!blurred.receiverName },
-  );
-  const phoneError = useFieldErrorOnBlur(
-    draft.phone,
-    (value) => validateDelivery({ ...draft, phone: value }).phone,
-    { touched: !!edited.phone, blurred: !!blurred.phone },
-  );
-  const addressLineError = useFieldErrorOnBlur(
-    draft.addressDetail ?? draft.addressLine,
-    (value) => value.trim() ? undefined : 'Vui lòng nhập địa chỉ chi tiết',
-    { touched: !!edited.addressDetail, blurred: !!blurred.addressDetail },
-  );
   const set = (k: 'receiverName' | 'phone' | 'addressDetail') => (e: { target: { value: string } }) =>
     setDraft((d) => {
       const next = { ...d, [k]: e.target.value };
-      setErrors((current) => ({ ...current, [k === 'addressDetail' ? 'addressLine' : k]: undefined }));
       // Sửa chuỗi địa chỉ → toạ độ đã lưu không còn đúng.
       if (k === 'addressDetail') {
         delete next.latitude;
@@ -68,18 +49,6 @@ function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; 
       }
       return next;
     });
-  const setField = (k: 'receiverName' | 'phone' | 'addressDetail') => (e: { target: { value: string } }) => {
-    setEdited((current) => ({ ...current, [k]: true }));
-    setBlurred((current) => ({ ...current, [k]: false }));
-    set(k)(e);
-  };
-  const blurField = (k: 'receiverName' | 'phone' | 'addressDetail') => () => {
-    setEdited((current) => ({ ...current, [k]: true }));
-    setBlurred((current) => ({ ...current, [k]: true }));
-  };
-  const focusField = (k: 'receiverName' | 'phone' | 'addressDetail') => () => {
-    setBlurred((current) => ({ ...current, [k]: false }));
-  };
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -95,12 +64,12 @@ function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; 
 
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
-      <Input label="Tên người nhận" value={draft.receiverName} onChange={setField('receiverName')} onFocus={focusField('receiverName')} onBlur={blurField('receiverName')} error={receiverNameError ?? errors.receiverName} autoComplete="name" />
-      <Input label="Số điện thoại" value={draft.phone} onChange={setField('phone')} onFocus={focusField('phone')} onBlur={blurField('phone')} error={phoneError ?? errors.phone} inputMode="tel" autoComplete="tel" />
+      <Input label="Tên người nhận" value={draft.receiverName} onChange={set('receiverName')} error={errors.receiverName} autoComplete="name" />
+      <Input label="Số điện thoại" value={draft.phone} onChange={set('phone')} error={errors.phone} inputMode="tel" autoComplete="tel" />
       <LocationSelect label="Tỉnh / thành phố" placeholder="Chọn tỉnh / thành phố" value={selectedProvince} options={provinces.data ?? []} loading={provinces.isLoading} error={provinces.isError} onRetry={() => void provinces.refetch()} onChange={(code) => { setProvinceCode(code); setWardCode(''); setDraft((d) => ({ ...d, province: provinces.data?.find((p) => p.code === code)?.name ?? '', ward: '', district: '', latitude: undefined, longitude: undefined })); }} />
       <LocationSelect key={selectedProvince} label="Phường / xã" placeholder="Chọn phường / xã" value={selectedWard} options={wards.data ?? []} disabled={!selectedProvince} loading={wards.isLoading} error={wards.isError} onRetry={() => void wards.refetch()} onChange={(code) => { setWardCode(code); setDraft((d) => ({ ...d, ward: wards.data?.find((w) => w.code === code)?.name ?? '', district: '', latitude: undefined, longitude: undefined })); }} />
       {locationError && <p role="alert" className="text-caption text-error-strong">{locationError}</p>}
-      <Input label="Địa chỉ chi tiết" placeholder="Số nhà, tên đường" value={draft.addressDetail ?? draft.addressLine} onChange={setField('addressDetail')} onFocus={focusField('addressDetail')} onBlur={blurField('addressDetail')} error={addressLineError ?? errors.addressLine} autoComplete="street-address" />
+      <Input label="Địa chỉ chi tiết" placeholder="Số nhà, tên đường" value={draft.addressDetail ?? draft.addressLine} onChange={set('addressDetail')} error={errors.addressLine} autoComplete="street-address" />
       <div className="flex gap-2 pt-1">
         <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
           Huỷ

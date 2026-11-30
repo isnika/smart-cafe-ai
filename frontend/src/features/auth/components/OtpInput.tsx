@@ -1,4 +1,4 @@
-import { useRef, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from "react";
+import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 import { cn } from "@/shared/lib/cn";
 
 interface OtpInputProps {
@@ -8,15 +8,13 @@ interface OtpInputProps {
   disabled?: boolean;
   invalid?: boolean;
   autoFocus?: boolean;
-  onBlur?: () => void;
-  onFocus?: () => void;
 }
 
 /**
  * Ô nhập OTP. Mô hình dữ liệu: `value` luôn là chuỗi số LIÊN TỤC (không có ô trống ở giữa),
  * nên focus luôn được đẩy về ô trống đầu tiên → gõ, xoá, dán, autofill SMS đều nhất quán.
  */
-export function OtpInput({ value, onChange, length = 6, disabled, invalid, autoFocus, onBlur, onFocus }: OtpInputProps) {
+export function OtpInput({ value, onChange, length = 6, disabled, invalid, autoFocus }: OtpInputProps) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length }, (_, i) => value[i] ?? "");
 
@@ -62,15 +60,8 @@ export function OtpInput({ value, onChange, length = 6, disabled, invalid, autoF
     if (pasted) commit(pasted);
   };
 
-  const handleBlur = (e: FocusEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onBlur?.();
-  };
-  const handleFocus = (e: FocusEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onFocus?.();
-  };
-
   return (
-    <div role="group" aria-label="Mã xác nhận OTP" className="flex justify-center gap-2" onBlur={handleBlur} onFocus={handleFocus}>
+    <div role="group" aria-label="Mã xác nhận OTP" className="flex justify-center gap-2">
       {digits.map((d, i) => (
         <input
           key={i}

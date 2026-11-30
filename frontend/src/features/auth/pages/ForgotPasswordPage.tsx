@@ -8,7 +8,6 @@ import { useRecoveryStore } from "../recovery-store";
 import { AuthHeading, AuthShell, authLinkMuted } from "../components/AuthShell";
 import { FormAlert } from "../components/FormAlert";
 import { normalizeIdentifier, validateEmail } from "../validators";
-import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -17,13 +16,6 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState<string>();
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [identifierTouched, setIdentifierTouched] = useState(false);
-  const [identifierBlurred, setIdentifierBlurred] = useState(false);
-  const emailError = useFieldErrorOnBlur(
-    identifier,
-    validateEmail,
-    { touched: identifierTouched, blurred: identifierBlurred },
-  );
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -69,18 +61,11 @@ export default function ForgotPasswordPage() {
           autoCapitalize="none"
           spellCheck={false}
           value={identifier}
-          onFocus={() => setIdentifierBlurred(false)}
           onChange={(e) => {
             setIdentifier(e.target.value);
-            setIdentifierTouched(true);
-            setIdentifierBlurred(false);
             if (error) setError(undefined);
           }}
-          onBlur={() => {
-            setIdentifierTouched(true);
-            setIdentifierBlurred(true);
-          }}
-          error={emailError ?? error}
+          error={error}
         />
         <Button type="submit" size="lg" fullWidth loading={submitting}>
           Gửi mã xác nhận
