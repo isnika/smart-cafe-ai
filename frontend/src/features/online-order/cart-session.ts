@@ -40,12 +40,25 @@ export async function loadOnlineCartSession(userId: string): Promise<void> {
         }
 
         const matchedGuestKeys = new Set<string>();
+        for (const key of groups.keys()) {
+          if (guestLines.has(key)) matchedGuestKeys.add(key);
+        }
+
         let cartChanged = false;
+        for (const [key, line] of guestLines) {
+          if (!current()) return;
+          if (matchedGuestKeys.has(key)) continue;
+          await orderApi.addCartItem(ctx, {
+            variantId: line.variantId, quantity: line.quantity, note: line.note ?? null,
+            options: line.options.map((o) => ({ optionId: o.optionId, quantity: o.quantity })),
+          });
+          cartChanged = true;
+        }
+
         for (const [key, serverItems] of groups) {
           if (!current()) return;
           const line = guestLines.get(key);
           if (!line) continue;
-          matchedGuestKeys.add(key);
           const serverQuantity = serverItems.reduce((sum, item) => sum + item.quantity, 0);
           const targetQuantity = Math.max(serverQuantity, line.quantity);
           if (targetQuantity === serverQuantity) continue;
@@ -64,16 +77,6 @@ export async function loadOnlineCartSession(userId: string): Promise<void> {
               options: line.options.map((o) => ({ optionId: o.optionId, quantity: o.quantity })),
             });
           }
-          cartChanged = true;
-        }
-
-        for (const [key, line] of guestLines) {
-          if (!current()) return;
-          if (matchedGuestKeys.has(key)) continue;
-          await orderApi.addCartItem(ctx, {
-            variantId: line.variantId, quantity: line.quantity, note: line.note ?? null,
-            options: line.options.map((o) => ({ optionId: o.optionId, quantity: o.quantity })),
-          });
           cartChanged = true;
         }
         if (cartChanged) cart = await orderApi.getCurrentCart(ctx);
