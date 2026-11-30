@@ -49,9 +49,11 @@ export default function OrderQueuePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-caption text-gray-500">{isBarista ? 'Pha chế / Hàng đợi' : 'Nhân viên / Live Queue'}</p>
-          <h1 className="text-h2 text-gray-900">{isBarista ? 'Hàng đợi pha chế' : 'Hàng đợi chế biến'}</h1>
-          {isBarista && <p className="mt-1 text-body text-gray-600">Ưu tiên đơn cũ trước, cập nhật tiến độ pha chế theo từng đơn.</p>}
+          <p className="text-caption text-gray-500">{isBarista ? 'Pha chế / Hàng đợi' : 'Phục vụ / Đơn hàng'}</p>
+          <h1 className="text-h2 text-gray-900">{isBarista ? 'Hàng đợi pha chế' : 'Hàng đợi phục vụ'}</h1>
+          <p className="mt-1 text-body text-gray-600">
+            {isBarista ? 'Ưu tiên đơn cũ trước, cập nhật tiến độ pha chế theo từng đơn.' : 'Theo dõi đơn đang hoạt động và mở chi tiết để xử lý.'}
+          </p>
         </div>
         <label className="relative w-full max-w-xs">
           <span className="sr-only">Tìm mã đơn hoặc tên bàn</span>

@@ -36,9 +36,7 @@ interface NavItem {
 
 const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
   Staff: [
-    { to: "/staff", label: "Tổng quan", icon: LayoutDashboard, end: true },
-    { to: "/staff/queue", label: "Hàng đợi đơn", icon: ClipboardList },
-    { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
+    { to: "/staff/queue", label: "Phục vụ", icon: ClipboardList },
     { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
     { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
   ],
@@ -124,25 +122,30 @@ export function StaffShellLayout() {
   const workRole = staffWorkRoleFromRaw(roleNameRaw);
   const activeOrders = useActiveOrderCount(roleName === "Staff" && workRole !== 'cashier');
   const isSharedStaffPath = location.pathname === '/staff/leave' || location.pathname === '/staff/checkin';
-  const isBaristaOrderPath =
+  const isStaffOrderPath =
     location.pathname === '/staff/queue' || location.pathname.startsWith('/staff/orders/');
+  const isWaiter = roleName === 'Staff' && workRole !== 'cashier' && workRole !== 'barista';
 
   if (!user || !roleName || roleName === "Customer") return null;
   if (
-    (workRole === 'cashier' && location.pathname !== '/staff' && !isSharedStaffPath) ||
-    (workRole === 'barista' &&
+    (workRole === 'cashier' &&
       location.pathname !== '/staff' &&
-      !isBaristaOrderPath &&
+      location.pathname !== '/staff/tables' &&
+      !isSharedStaffPath) ||
+    ((workRole === 'barista' || isWaiter) &&
+      location.pathname !== '/staff' &&
+      !isStaffOrderPath &&
       !isSharedStaffPath)
   ) {
     return <Navigate to={workRole === 'cashier' ? '/staff' : '/staff/queue'} replace />;
   }
 
-  const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
+  const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? (isWaiter ? 'Phục vụ' : roleLabel[roleName]);
   const staffItems: NavItem[] | null =
     workRole === 'cashier'
       ? [
           { to: '/staff', label: 'Thu ngân', icon: Banknote, end: true },
+          { to: '/staff/tables', label: 'Bàn & phiên', icon: LayoutGrid },
           { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
           { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
         ]

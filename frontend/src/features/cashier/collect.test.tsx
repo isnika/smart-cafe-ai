@@ -29,7 +29,7 @@ afterEach(() => {
 beforeEach(async () => {
   resetWorld();
   seedDemoOrders();
-  loginAs('Staff');
+  loginAs('Staff', { roleNameRaw: 'ROLE_CASHIER' });
   configureHttp({ getToken: () => mockAccessToken('u-staff') });
   await cashierShiftApi.openCashierShift({ branchId: 1, openingCash: 500_000 });
   for (const order of db.orders) resetCashPaymentAttempt(order.id);

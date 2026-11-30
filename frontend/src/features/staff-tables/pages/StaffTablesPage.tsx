@@ -50,7 +50,7 @@ export default function StaffTablesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-caption text-gray-500">Nhân viên / Bàn</p>
+          <p className="text-caption text-gray-500">Thu ngân / Bàn</p>
           <h1 className="text-h2 text-gray-900">Bàn & phiên bàn</h1>
         </div>
         <Button variant="outline" size="sm" loading={(tables.isFetching || sessions.isFetching) && !tables.isPending} leftIcon={<RefreshCw className="size-4" aria-hidden />} onClick={refetchAll}>

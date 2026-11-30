@@ -38,7 +38,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   resetWorld();
-  loginAs('Staff');
+  loginAs('Staff', { roleNameRaw: 'ROLE_CASHIER' });
   useAuthStore.setState({ branchId: 1 });
   configureHttp({ getToken: () => mockAccessToken('u-staff') });
   tableSessionMock.conflictNext = false;
@@ -61,7 +61,7 @@ const article = (table: string) => screen.queryByRole('article', { name: new Reg
 const tile = (name: string) => screen.queryByRole('listitem', { name });
 const tablesLoaded = () => screen.findByRole('list', { name: 'Danh sách bàn' });
 
-describe('Trang Bàn & phiên bàn (Staff)', () => {
+describe('Trang Bàn & phiên bàn (Thu ngân)', () => {
   it('mock đăng nhập Staff thiếu branchId vẫn tải bàn từ branch mặc định', async () => {
     const prevConfig = window.__SMART_CAFE_CONFIG__;
     window.__SMART_CAFE_CONFIG__ = { ...window.__SMART_CAFE_CONFIG__, useMock: true };
@@ -70,6 +70,7 @@ describe('Trang Bàn & phiên bàn (Staff)', () => {
       useAuthStore.getState().clear();
       const session = await identityApi.login({ identifier: 'staff@smartcafe.vn', password: MOCK_PASSWORD });
       useAuthStore.getState().applySession(session);
+      useAuthStore.setState({ roleNameRaw: 'ROLE_CASHIER' });
       expect(useAuthStore.getState().branchId).toBeNull();
       renderApp('/staff/tables');
       expect(await screen.findByRole('heading', { name: 'Bàn & phiên bàn' })).toBeTruthy();
