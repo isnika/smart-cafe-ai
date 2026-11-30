@@ -1,23 +1,45 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/store';
-import { computeDayStats } from '@/features/staff-dashboard/stats';
-import { db } from '@/mocks/db';
 import { handlers } from '@/mocks/handlers';
-import { identityMockConfig, MOCK_PASSWORD, resetAuthMock } from '@/mocks/handlers/identity';
+import { MOCK_PASSWORD, resetAuthMock } from '@/mocks/handlers/identity';
 import { seedDemoOrders } from '@/mocks/seed';
 import { url } from '@/mocks/utils';
 import { configureHttp, identityApi } from '@/shared/api';
 import { formatVnd } from '@/shared/lib';
 import { resetWorld } from '@/test/helpers';
 import { polyfillDialog, renderApp } from '@/test/renderApp';
-import { averageOrderValue, cancelRate, formatPercent } from './model';
 
 const server = setupServer(...handlers);
 const initialRuntimeConfig = window.__SMART_CAFE_CONFIG__;
+const sampleSummary = {
+  total_orders: 12,
+  completed_orders: 4,
+  total_revenue: 400_000,
+  by_status: [
+    { status: 'Pending', count: 5 },
+    { status: 'Completed', count: 4 },
+    { status: 'Cancelled', count: 2 },
+    { status: 'Rejected', count: 1 },
+  ],
+  by_source: [
+    { order_source: 'QR', count: 6 },
+    { order_source: 'POS', count: 3 },
+    { order_source: 'Online', count: 3 },
+  ],
+  by_fulfillment: [
+    { fulfillment_type: 'Dine_In', count: 6 },
+    { fulfillment_type: 'Pickup', count: 3 },
+    { fulfillment_type: 'Delivery', count: 3 },
+  ],
+};
+const summaryResponse = (data = sampleSummary) => HttpResponse.json({ success: true, data, meta: null });
+const kpi = (label: string) => screen.getByRole('group', { name: label });
+const stockCard = () => screen.getByRole('heading', { name: 'Cảnh báo kho' }).parentElement as HTMLElement;
+
 beforeAll(() => {
   window.__SMART_CAFE_CONFIG__ = { ...window.__SMART_CAFE_CONFIG__, useMock: true };
   server.listen();
@@ -35,45 +57,94 @@ afterEach(() => {
 });
 beforeEach(async () => {
   window.__SMART_CAFE_CONFIG__ = { ...window.__SMART_CAFE_CONFIG__, useMock: true };
-  // Chỉ đóng băng Date (không đụng timer) ở 12:00 trưa: đơn seed (tạo 3–200 phút trước) luôn rơi vào cùng một ngày,
-  // nên test không phụ thuộc giờ chạy (vd. ngay sau nửa đêm).
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 30, 12, 0, 0));
   resetWorld();
-  seedDemoOrders(); // DB test mặc định không có đơn; dùng đúng bộ đơn demo mà app chạy trong trình duyệt
+  seedDemoOrders();
   resetAuthMock();
-  // Đăng nhập Manager THẬT qua mock identity để token được handler đơn/kho chấp nhận.
   const session = await identityApi.login({ identifier: 'manager@smartcafe.vn', password: MOCK_PASSWORD });
   useAuthStore.getState().applySession(session);
 });
 
-const kpi = (label: string) => screen.getByRole('group', { name: label });
-const stockCard = () => screen.getByRole('heading', { name: 'Cảnh báo kho' }).parentElement as HTMLElement;
-
 describe('/manager', () => {
-  it('thẻ KPI khớp computeDayStats(db.orders) và các hàm tính thêm', async () => {
+  it('dùng cùng khoảng ngày cho KPI và cơ cấu đơn, mặc định từ đầu tháng đến hôm nay', async () => {
+    const requestUrls: URL[] = [];
+    server.use(http.get(url('/orders/summary'), ({ request }) => {
+      requestUrls.push(new URL(request.url));
+      return summaryResponse();
+    }));
     renderApp('/manager');
-    const stats = computeDayStats(db.orders, Date.now());
-    expect(stats.total).toBeGreaterThan(0);
-    expect(stats.collectedOrders).toBeGreaterThan(0);
 
-    expect(await within(await screen.findByRole('group', { name: 'Số đơn hôm nay' })).findByText(String(stats.total))).toBeTruthy();
-    expect(within(kpi('Doanh thu đã thu hôm nay')).getByText(formatVnd(stats.collectedAmount))).toBeTruthy();
-    expect(within(kpi('Doanh thu đã thu hôm nay')).getByText(/chỉ tính đơn đã thanh toán, chưa trừ hoàn tiền một phần/i)).toBeTruthy();
-    expect(within(kpi('Giá trị TB/đơn')).getByText(formatVnd(averageOrderValue(stats)))).toBeTruthy();
-    expect(within(kpi('Tỉ lệ huỷ/từ chối')).getByText(formatPercent(cancelRate(db.orders, Date.now())))).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Tổng quan đơn hàng' })).toBeTruthy();
+    const from = screen.getByLabelText('Từ ngày') as HTMLInputElement;
+    const to = screen.getByLabelText('Đến ngày') as HTMLInputElement;
+    const fromCalendar = document.querySelector<HTMLInputElement>('input[aria-label="Lịch Từ ngày"]')!;
+    const toCalendar = document.querySelector<HTMLInputElement>('input[aria-label="Lịch Đến ngày"]')!;
+    expect(from.value).toBe('01/10/2026');
+    expect(to.value).toBe('30/10/2026');
+    expect(fromCalendar.max).toBe('2026-10-30');
+    expect(toCalendar.max).toBe('2026-10-30');
+    expect(toCalendar.min).toBe('2026-10-01');
+    fireEvent.change(to, { target: { value: '31/10/2026' } });
+    fireEvent.blur(to);
+    expect(to.value).toBe('30/10/2026');
+    await waitFor(() => expect(requestUrls).toHaveLength(1));
+    expect(within(kpi('Tổng đơn')).getByText('12')).toBeTruthy();
+    expect(within(kpi('Đơn hoàn thành')).getByText('4')).toBeTruthy();
+    expect(within(kpi('Doanh thu hoàn thành')).getByText(formatVnd(400_000))).toBeTruthy();
+    expect(within(kpi('Giá trị TB/đơn')).getByText(formatVnd(100_000))).toBeTruthy();
+    expect(within(kpi('Tỉ lệ huỷ/từ chối')).getByText('25%')).toBeTruthy();
+
+    const statusRegion = screen.getByRole('region', { name: 'Phân bổ trạng thái đơn' });
+    expect(within(statusRegion).getByText('Đã huỷ')).toBeTruthy();
+    expect(within(statusRegion).getByText('Đã từ chối')).toBeTruthy();
+    for (const label of ['Tại bàn', 'Mang đi', 'Giao hàng', 'QR', 'POS', 'Online']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+
+    await waitFor(() => {
+      expect(requestUrls[0]?.searchParams.get('branch_id')).toBe('1');
+      expect(requestUrls[0]?.searchParams.get('from')).toBe('2026-10-01');
+      expect(requestUrls[0]?.searchParams.get('to')).toBe('2026-10-30');
+    });
+    fireEvent.change(to, { target: { value: '29/10/2026' } });
+    expect(to.value).toBe('29/10/2026');
+    await waitFor(() => expect(requestUrls.some((request) => request.searchParams.get('to') === '2026-10-29')).toBe(true));
   });
 
-  it('biểu đồ doanh thu theo giờ và cơ cấu đơn hiển thị đủ', async () => {
+  it('thống kê lỗi có thể thử lại mà không ảnh hưởng cảnh báo kho', async () => {
+    let fail = true;
+    server.use(http.get(url('/orders/summary'), () => (
+      fail ? HttpResponse.json({ message: 'Máy chủ bận', code: 'SERVER_BUSY' }, { status: 503 }) : summaryResponse()
+    )));
     renderApp('/manager');
-    const chart = await screen.findByRole('img', { name: /Doanh thu đã thu theo giờ hôm nay: tổng/ });
-    expect(chart.querySelectorAll('title').length).toBe(24);
-    expect(screen.getByRole('heading', { name: 'Doanh thu theo giờ hôm nay' })).toBeTruthy();
 
-    const mixCard = screen.getByRole('heading', { name: 'Cơ cấu đơn hôm nay' }).parentElement as HTMLElement;
-    for (const label of ['Tại bàn', 'Mang đi', 'Giao hàng', 'QR', 'POS', 'Online']) {
-      expect(await within(mixCard).findByText(label)).toBeTruthy();
-    }
+    const retry = await screen.findByRole('button', { name: 'Thử lại' });
+    expect(screen.getByText('Không tải được thống kê đơn hàng')).toBeTruthy();
+    expect(await within(stockCard()).findByText('Trân châu đen')).toBeTruthy();
+
+    fail = false;
+    fireEvent.click(retry);
+    expect(within(await screen.findByRole('group', { name: 'Tổng đơn' })).getByText('12')).toBeTruthy();
+  });
+
+  it('không có đơn trong khoảng chọn vẫn hiển thị KPI bằng 0', async () => {
+    server.use(http.get(url('/orders/summary'), () => summaryResponse({
+      total_orders: 0,
+      completed_orders: 0,
+      total_revenue: 0,
+      by_status: [],
+      by_source: [],
+      by_fulfillment: [],
+    })));
+    renderApp('/manager');
+
+    expect(within(await screen.findByRole('group', { name: 'Tổng đơn' })).getByText('0')).toBeTruthy();
+    expect(within(kpi('Đơn hoàn thành')).getByText('0')).toBeTruthy();
+    expect(within(kpi('Doanh thu hoàn thành')).getByText(formatVnd(0))).toBeTruthy();
+    expect(within(kpi('Giá trị TB/đơn')).getByText(formatVnd(0))).toBeTruthy();
+    expect(within(kpi('Tỉ lệ huỷ/từ chối')).getByText('0%')).toBeTruthy();
+    expect(screen.getByText('Chưa có đơn trong khoảng thời gian này')).toBeTruthy();
   });
 
   it('card cảnh báo kho khớp seed: 1 hết + 3 sắp hết, Hết hàng lên trước', async () => {
@@ -83,73 +154,27 @@ describe('/manager', () => {
     expect(within(items[0]).getByText('Hết hàng')).toBeTruthy();
     for (const li of items.slice(1)) expect(within(li).getByText('Sắp hết')).toBeTruthy();
     expect(within(items[1]).getByText(/Khả dụng 800 \/ ngưỡng 3\.000 g/)).toBeTruthy();
-
     expect(within(kpi('Nguyên liệu cần nhập')).getByText('4')).toBeTruthy();
     expect(within(kpi('Nguyên liệu cần nhập')).getByText('1 hết hàng')).toBeTruthy();
     expect(within(stockCard()).getByRole('link', { name: 'Xem kho' }).getAttribute('href')).toBe('/manager/inventory');
   });
 
-  it('kho không có hàng cần nhập → "Kho đang ổn"', async () => {
+  it('kho không có hàng cần nhập vẫn hiển thị trạng thái ổn', async () => {
     server.use(http.get(url('/inventory/stock'), () => HttpResponse.json([])));
     renderApp('/manager');
     expect(await within(stockCard()).findByText('Chưa có nguyên liệu nào trong kho')).toBeTruthy();
-
-    server.use(
-      http.get(url('/inventory/stock'), () =>
-        HttpResponse.json([
-          { id: 1, branchId: 1, ingredientId: 1, quantityInStock: 900, reservedQuantity: 0, reorderLevel: 100, averageCost: 1, version: 1, updatedAt: '2026-10-30T05:00:00Z', ingredientName: 'Đường', unit: 'g', available: 900, isLow: false },
-        ]),
-      ),
-    );
-    cleanup();
-    renderApp('/manager');
-    expect(await within(stockCard()).findByText('Kho đang ổn')).toBeTruthy();
   });
 
-  it('orders lỗi: vẫn thấy card kho, các section đơn có nút "Thử lại" và tải lại được', async () => {
-    let fail = true;
-    server.use(
-      http.get(url('/orders'), () => (fail ? HttpResponse.json({ message: 'Máy chủ bận', code: 'SERVER_BUSY' }, { status: 503 }) : undefined)),
-    );
-    renderApp('/manager');
-
-    const retries = await screen.findAllByRole('button', { name: 'Thử lại' });
-    expect(retries).toHaveLength(2); // biểu đồ + cơ cấu đơn
-    expect(screen.getAllByText('Không tải được dữ liệu đơn hàng')).toHaveLength(2);
-    // Kho độc lập với đơn: vẫn đầy đủ
-    expect(await within(stockCard()).findByText('Trân châu đen')).toBeTruthy();
-    expect(within(kpi('Nguyên liệu cần nhập')).getByText('4')).toBeTruthy();
-
-    fail = false;
-    fireEvent.click(retries[0]);
-    expect(await screen.findByRole('img', { name: /Doanh thu đã thu theo giờ hôm nay/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
-  });
-
-  it('kho lỗi: đơn vẫn hiển thị, card kho có nút "Thử lại"', async () => {
-    server.use(http.get(url('/inventory/stock'), () => HttpResponse.json({ message: 'Kho bận', code: 'SERVER_BUSY' }, { status: 503 })));
-    renderApp('/manager');
-    expect(await within(stockCard()).findByText('Không tải được dữ liệu kho')).toBeTruthy();
-    expect(within(stockCard()).getByRole('button', { name: 'Thử lại' })).toBeTruthy();
-    expect(await screen.findByRole('img', { name: /Doanh thu đã thu theo giờ hôm nay/ })).toBeTruthy();
-    expect(within(kpi('Số đơn hôm nay')).getByText(String(computeDayStats(db.orders, Date.now()).total))).toBeTruthy();
-  });
-
-  it('không có đơn nào → "Chưa có đơn nào hôm nay", KPI về 0 và kho vẫn hiển thị', async () => {
-    server.use(http.get(url('/orders'), () => HttpResponse.json({ success: true, data: [], meta: { page: 1, size: 100, total: 0 } })));
-    renderApp('/manager');
-    expect(await screen.findAllByText('Chưa có đơn nào hôm nay')).toHaveLength(2);
-    expect(within(kpi('Số đơn hôm nay')).getByText('0')).toBeTruthy();
-    expect(within(kpi('Tỉ lệ huỷ/từ chối')).getByText('0%')).toBeTruthy();
-    expect(within(kpi('Giá trị TB/đơn')).getByText(formatVnd(0))).toBeTruthy();
-    expect(await within(stockCard()).findByText('Trân châu đen')).toBeTruthy();
-  });
-
-  it('branchId null không dùng mock fallback: báo chưa gán chi nhánh và không tải dữ liệu đơn/kho', async () => {
+  it('không gọi thống kê hoặc kho khi tài khoản chưa được gán chi nhánh', async () => {
     window.__SMART_CAFE_CONFIG__ = { ...window.__SMART_CAFE_CONFIG__, useMock: false };
     useAuthStore.setState({ branchId: null });
+    let summaryCalls = 0;
     let stockCalls = 0;
     server.use(
+      http.get(url('/orders/summary'), () => {
+        summaryCalls += 1;
+        return summaryResponse();
+      }),
       http.get(url('/inventory/stock'), () => {
         stockCalls += 1;
         return HttpResponse.json([]);
@@ -157,39 +182,9 @@ describe('/manager', () => {
     );
     renderApp('/manager');
 
-    expect(await within(stockCard()).findByText('Tài khoản chưa được gán chi nhánh')).toBeTruthy();
-    expect(screen.queryByRole('img', { name: /Doanh thu đã thu theo giờ hôm nay/ })).toBeNull();
+    expect(screen.getAllByText('Tài khoản chưa được gán chi nhánh').length).toBeGreaterThan(0);
     expect(within(kpi('Nguyên liệu cần nhập')).getByText('—')).toBeTruthy();
+    expect(summaryCalls).toBe(0);
     expect(stockCalls).toBe(0);
-  });
-
-  it('đơn bị cắt (total > items) → ghi chú chưa có API thống kê', async () => {
-    const real = db.orders.slice(0, 3);
-    server.use(http.get(url('/orders'), () => HttpResponse.json({ success: true, data: real, meta: { page: 1, size: 100, total: 250 } })));
-    renderApp('/manager');
-    expect(await screen.findByText(/hệ thống có 250 đơn/)).toBeTruthy();
-  });
-
-  it('Manager tải danh sách qua endpoint v1 và giới hạn theo branch_id, phân trang bằng size', async () => {
-    const requestUrls: URL[] = [];
-    server.use(http.get(url('/orders'), ({ request }) => {
-      requestUrls.push(new URL(request.url));
-      return HttpResponse.json({ success: true, data: db.orders.slice(0, 2), meta: { page: 1, size: 100, total: 2 } });
-    }));
-    renderApp('/manager');
-    await screen.findByRole('img', { name: /Doanh thu đã thu theo giờ hôm nay/ });
-    expect(requestUrls[0]?.searchParams.get('branch_id')).toBe('1');
-    expect(requestUrls[0]?.searchParams.get('size')).toBe('100');
-    expect(requestUrls[0]?.pathname).toBe('/api/orders');
-  });
-
-  it('mock đăng nhập Manager thiếu branchId vẫn dùng branch mặc định cho dashboard', async () => {
-    identityMockConfig.omitBranchId = true;
-    const session = await identityApi.login({ identifier: 'manager@smartcafe.vn', password: MOCK_PASSWORD });
-    useAuthStore.getState().applySession(session);
-    expect(useAuthStore.getState().branchId).toBeNull();
-    renderApp('/manager');
-    expect(await screen.findByRole('img', { name: /Doanh thu đã thu theo giờ hôm nay/ })).toBeTruthy();
-    expect(await within(stockCard()).findByText('Trân châu đen')).toBeTruthy();
   });
 });

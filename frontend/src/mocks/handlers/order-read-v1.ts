@@ -170,6 +170,34 @@ export const orderReadV1Handlers = [
     return ok(branchId);
   })),
   // GET /orders?branch_id=&page=&size=&sort= — Manager/Staff branch scoped list.
+  http.get(url('/orders/summary'), guardedV1(({ request }) => {
+    const viewer = staffOf(request);
+    const sp = new URL(request.url).searchParams;
+    const requestedBranch = sp.has('branch_id') ? intParam(sp, 'branch_id', 1, 1) : viewer.branchId;
+    if (requestedBranch === null) fail(400, 'VALIDATION_ERROR', 'branch_id là bắt buộc');
+    if (viewer.roleName !== 'Admin' && requestedBranch !== viewer.branchId) fail(403, 'FORBIDDEN', 'Không có quyền xem đơn của chi nhánh này');
+    const from = instantParam(sp, 'from');
+    const to = instantParam(sp, 'to');
+    if (from !== undefined && to !== undefined && from > to) fail(400, 'VALIDATION_ERROR', 'from phải <= to');
+
+    const rows = db.orders.filter((order) =>
+      order.branchId === requestedBranch &&
+      (from === undefined || utcMs(order.createdAt) >= from) &&
+      (to === undefined || utcMs(order.createdAt) <= to),
+    );
+    const counts = <T extends string>(values: T[], key: 'status' | 'order_source' | 'fulfillment_type') =>
+      [...values.reduce((map, value) => map.set(value, (map.get(value) ?? 0) + 1), new Map<T, number>())]
+        .map(([value, count]) => ({ [key]: value, count }));
+    return ok({
+      total_orders: rows.length,
+      completed_orders: rows.filter((order) => order.status === 'Completed').length,
+      total_revenue: rows.filter((order) => order.status === 'Completed').reduce((total, order) => total + order.finalAmount, 0),
+      by_status: counts(rows.map((order) => order.status), 'status'),
+      by_source: counts(rows.map((order) => order.orderSource), 'order_source'),
+      by_fulfillment: counts(rows.map((order) => order.fulfillmentType), 'fulfillment_type'),
+    });
+  })),
+
   http.get(url('/orders'), guardedV1(({ request }) => {
     const viewer = staffOf(request);
     const sp = new URL(request.url).searchParams;

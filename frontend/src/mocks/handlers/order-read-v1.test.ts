@@ -403,3 +403,24 @@ describe('không làm vỡ luồng khác', () => {
     expect(JSON.stringify(db.orders)).toBe(before);
   });
 });
+
+describe('GET /orders/summary — thống kê theo chi nhánh và khoảng ngày', () => {
+  it('lọc toàn bộ đơn theo khoảng ngày bao gồm hai đầu và tổng hợp cơ cấu', async () => {
+    const branchOrders = db.orders.filter((order) => order.branchId === 1);
+    expect(branchOrders.length).toBeGreaterThan(1);
+    for (const order of branchOrders) order.createdAt = '2026-09-30T12:00:00';
+    const included = branchOrders[0]!;
+    included.createdAt = '2026-10-01T00:00:00';
+
+    const response = await get<Envelope<{
+      total_orders: number;
+      by_source: { order_source: string; count: number }[];
+      by_fulfillment: { fulfillment_type: string; count: number }[];
+    }>>('/orders/summary?branch_id=1&from=2026-10-01&to=2026-10-31', 'u-manager');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.total_orders).toBe(1);
+    expect(response.body.data.by_source).toEqual([{ order_source: included.orderSource, count: 1 }]);
+    expect(response.body.data.by_fulfillment).toEqual([{ fulfillment_type: included.fulfillmentType, count: 1 }]);
+  });
+});

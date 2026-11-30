@@ -32,8 +32,8 @@ function BarGroup({ title, rows, total }: { title: string; rows: Row[]; total: n
   );
 }
 
-/** Thanh ngang theo hình thức và theo nguồn; đã loại đơn huỷ/từ chối (xem orderMix). */
-export function OrderMixCard({ mix }: { mix: OrderMix }) {
+/** Thanh ngang theo hình thức và theo nguồn; nội dung ghi chú phụ thuộc số liệu đầu vào. */
+export function OrderMixCard({ mix, note }: { mix: OrderMix; note?: string }) {
   const fulfillment = (Object.keys(FULFILLMENT_LABEL) as (keyof OrderMix['byFulfillment'])[]).map((key) => ({
     key,
     label: FULFILLMENT_LABEL[key],
@@ -49,7 +49,7 @@ export function OrderMixCard({ mix }: { mix: OrderMix }) {
     <div className="space-y-5">
       <BarGroup title="Theo hình thức" rows={fulfillment} total={mix.total} />
       <BarGroup title="Theo nguồn" rows={source} total={mix.total} />
-      <p className="text-caption text-gray-500">{mix.total} đơn, không tính đơn đã huỷ/từ chối.</p>
+      <p className="text-caption text-gray-500">{note ?? `${mix.total} đơn, không tính đơn đã huỷ/từ chối.`}</p>
     </div>
   );
 }
