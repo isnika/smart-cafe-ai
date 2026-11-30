@@ -3,6 +3,7 @@ import { toMyOrderDetail, toMyOrderSummaries, toOrderHistory, toPageMeta, toStat
 import { MAX_CANCEL_REASON_LENGTH, VALIDATION_ERROR_CODE } from './order-me.types';
 import type {
   CancelMyOrderInput,
+  ConfirmMyOrderReceivedInput,
   ListMyOrdersParams,
   MyOrderDetail,
   MyOrderSummary,
@@ -94,6 +95,24 @@ export async function cancelMyOrder(
   const data = await http.patch<unknown>(
     `/orders/${id}/status`,
     { status: 'Cancelled', cancelReason, version: input.version },
+    { signal, snake: true },
+  );
+  return toStatusChangeResult(data);
+}
+
+/** PATCH /orders/{id}/status — khách xác nhận đã nhận hàng. */
+export async function confirmMyOrderReceived(
+  id: number,
+  input: ConfirmMyOrderReceivedInput,
+  signal?: AbortSignal,
+): Promise<OrderStatusChangeResult> {
+  assertId(id);
+  if (!Number.isSafeInteger(input.version) || input.version < 0) {
+    throw validation(`version phải là số nguyên >= 0: ${String(input.version)}`);
+  }
+  const data = await http.patch<unknown>(
+    `/orders/${id}/status`,
+    { status: 'Completed', version: input.version },
     { signal, snake: true },
   );
   return toStatusChangeResult(data);
