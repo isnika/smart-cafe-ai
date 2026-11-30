@@ -18,7 +18,9 @@ import com.smart_cafe_ai.payment_service.provider.InvoiceProvider;
 import com.smart_cafe_ai.payment_service.provider.InvoiceProviderException;
 import com.smart_cafe_ai.payment_service.provider.InvoiceProviderTimeoutException;
 import com.smart_cafe_ai.payment_service.provider.ProviderModels.*;
+import com.smart_cafe_ai.payment_service.repository.InvoiceRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.awt.Color;
@@ -62,6 +64,9 @@ public class MockInvoiceProvider implements InvoiceProvider {
     private final AtomicLong sequence = new AtomicLong(1000L);
     private final Map<String, ProviderInvoiceData> issuedByRef = new ConcurrentHashMap<>();
     private final Map<String, ProviderInvoiceData> issuedByNumber = new ConcurrentHashMap<>();
+
+    @Autowired(required = false)
+    private InvoiceRepository invoiceRepository;
 
     @Override
     public String providerCode() {
@@ -174,9 +179,6 @@ public class MockInvoiceProvider implements InvoiceProvider {
             BaseFont unicodeBase = loadUnicodeBaseFont();
             boolean hasUnicode = unicodeBase != null;
 
-            Font warningFont = hasUnicode
-                    ? new Font(unicodeBase, 11, Font.BOLD, new Color(180, 35, 24))
-                    : FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, new Color(180, 35, 24));
             Font titleFont = hasUnicode
                     ? new Font(unicodeBase, 16, Font.BOLD)
                     : FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16);
@@ -186,26 +188,8 @@ public class MockInvoiceProvider implements InvoiceProvider {
             Font normalFont = hasUnicode
                     ? new Font(unicodeBase, 10, Font.NORMAL)
                     : FontFactory.getFont(FontFactory.HELVETICA, 10);
-            Font smallFont = hasUnicode
-                    ? new Font(unicodeBase, 9, Font.ITALIC, Color.DARK_GRAY)
-                    : FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 9, Color.DARK_GRAY);
 
-            // Banner bắt buộc: HÓA ĐƠN MÔ PHỎNG – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ
-            PdfPTable banner = new PdfPTable(1);
-            banner.setWidthPercentage(100);
-            PdfPCell bannerCell = new PdfPCell(new Phrase(
-                    txt(SIMULATED_DISCLAIMER_VI + " (SIMULATED VAT INVOICE - NO LEGAL VALIDITY)", hasUnicode),
-                    warningFont
-            ));
-            bannerCell.setHorizontalAlignment(Element.ALIGN_CENTER);
-            bannerCell.setBackgroundColor(new Color(254, 242, 242));
-            bannerCell.setBorderColor(new Color(220, 38, 38));
-            bannerCell.setPadding(8f);
-            banner.addCell(bannerCell);
-            banner.setSpacingAfter(12f);
-            document.add(banner);
-
-            Paragraph title = new Paragraph(txt("HÓA ĐƠN GIÁ TRỊ GIA TĂNG (MÔ PHỎNG)", hasUnicode), titleFont);
+            Paragraph title = new Paragraph(txt("HÓA ĐƠN VAT", hasUnicode), titleFont);
             title.setAlignment(Element.ALIGN_CENTER);
             document.add(title);
 
@@ -279,14 +263,6 @@ public class MockInvoiceProvider implements InvoiceProvider {
             addTotalRow(totals, txt("Tổng cộng tiền thanh toán:", hasUnicode), formatVnd(model.getTotalAmount()) + " VND", boldFont);
             totals.setSpacingAfter(18f);
             document.add(totals);
-
-            Paragraph footer = new Paragraph(txt(
-                    "Lưu ý quan trọng: " + SIMULATED_DISCLAIMER_VI
-                            + ". Tài liệu này được tạo bởi MockInvoiceProvider của hệ thống Smart Café AI để phục vụ kiểm thử tích hợp.",
-                    hasUnicode
-            ), smallFont);
-            footer.setAlignment(Element.ALIGN_CENTER);
-            document.add(footer);
 
             document.close();
         } catch (Exception e) {
@@ -373,9 +349,14 @@ public class MockInvoiceProvider implements InvoiceProvider {
     }
 
     private ProviderInvoiceData createAndStoreRecord(String providerRef, String symbol, String templateCode) {
-        long seq = sequence.incrementAndGet();
+        long seq;
+        String invNumber;
+        do {
+            seq = sequence.incrementAndGet();
+            invNumber = String.format("%07d", seq);
+        } while (issuedByNumber.containsKey(invNumber)
+                || (invoiceRepository != null && invoiceRepository.findByInvoiceNumber(invNumber).isPresent()));
         LocalDateTime now = LocalDateTime.now();
-        String invNumber = String.format("%07d", seq);
         String lookupCode = "SIM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
         String resolvedRef = providerRef != null && !providerRef.isBlank() ? providerRef : "REF-" + seq;
         String resolvedSymbol = symbol != null && !symbol.isBlank() ? symbol : "1C26TAA";
