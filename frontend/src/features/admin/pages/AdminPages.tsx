@@ -974,6 +974,10 @@ export function AdminProductsPage() {
     page,
     size: 10,
   });
+  const productCount = useQuery({
+    queryKey: [...keys.products, "total-count"],
+    queryFn: ({ signal }) => api.listAdminProducts({ page: 1, size: 1 }, signal),
+  });
   const categories = useQuery({
     queryKey: keys.categories,
     queryFn: ({ signal }) => api.listAdminCategories(signal),
@@ -1005,6 +1009,25 @@ export function AdminProductsPage() {
           </Button>
         }
       />
+      <Card className="mb-5 flex items-center gap-3 p-4">
+        <span className="grid size-10 place-items-center rounded-lg bg-primary-50 text-primary-700">
+          <Coffee className="size-5" />
+        </span>
+        <div>
+          <p className="text-sm text-gray-600">Tổng số sản phẩm</p>
+          <p className="text-xl font-semibold text-gray-900">
+            {productCount.isPending
+              ? "Đang tải…"
+              : productCount.isError
+                ? (
+                    <button className="text-sm text-red-700 underline" onClick={() => void productCount.refetch()}>
+                      Không tải được. Thử lại
+                    </button>
+                  )
+                : productCount.data.meta.totalItems.toLocaleString("vi-VN")}
+          </p>
+        </div>
+      </Card>
       <Card className="mb-5 flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-[220px] flex-1">
           <Input
@@ -1579,15 +1602,19 @@ export function AdminBranchMenusPage() {
     branches.data?.[0]?.id ??
     null;
   const [term, setTerm] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const qc = useQueryClient();
   const products = useQuery({
-    queryKey: ["catalog", "products", branchId, "branch-menu", term],
+    queryKey: ["catalog", "products", branchId, "branch-menu", term, page, pageSize],
     queryFn: ({ signal }) =>
-      catalogApi.listProducts(
+      catalogApi.listProductsPage(
         {
           branchId: branchId!,
           q: term.trim() || undefined,
           includeUnavailable: true,
+          page,
+          size: pageSize,
         },
         signal,
       ),
@@ -1642,6 +1669,8 @@ export function AdminBranchMenusPage() {
     onError: (error) => toast.error(displayError(error)),
   });
   const activeBranch = branches.data?.find((branch) => branch.id === branchId);
+  const menuPage = products.data;
+  const totalPages = menuPage?.meta?.totalPages ?? 1;
   return (
     <div className="mx-auto max-w-[1440px]">
       <PageHeading
@@ -1652,7 +1681,10 @@ export function AdminBranchMenusPage() {
             <select
               aria-label="Chi nhánh thực đơn"
               value={branchId ?? ""}
-              onChange={(e) => setSelectedBranch(Number(e.target.value))}
+              onChange={(e) => {
+                setSelectedBranch(Number(e.target.value));
+                setPage(1);
+              }}
               className="h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm"
             >
               <option value="" disabled>
@@ -1689,7 +1721,10 @@ export function AdminBranchMenusPage() {
                 placeholder="Tìm sản phẩm"
                 leftIcon={<Search aria-hidden />}
                 value={term}
-                onChange={(e) => setTerm(e.target.value)}
+                onChange={(e) => {
+                  setTerm(e.target.value);
+                  setPage(1);
+                }}
               />
             </div>
             <span className="text-sm text-gray-500">
@@ -1713,7 +1748,7 @@ export function AdminBranchMenusPage() {
               error={products.error}
               retry={() => void products.refetch()}
             />
-          ) : products.data.length === 0 ? (
+          ) : products.data.items.length === 0 ? (
             <Card>
               <EmptyState
                 title="Không tìm thấy sản phẩm"
@@ -1723,7 +1758,7 @@ export function AdminBranchMenusPage() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {products.data.map((product) => (
+              {products.data.items.map((product) => (
                 <Card
                   key={product.id}
                   padding="none"
@@ -1771,6 +1806,33 @@ export function AdminBranchMenusPage() {
                   </Button>
                 </Card>
               ))}
+            </div>
+          )}
+          {menuPage?.meta && totalPages > 1 && (
+            <div className="mt-4 flex items-center justify-between border-t border-gray-100 px-4 py-3 text-sm text-gray-500">
+              <span>
+                Trang {menuPage.meta.page ?? page} / {totalPages} (Tổng {menuPage.meta.total ?? menuPage.items.length} sản phẩm)
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label="Trang trước"
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label="Trang tiếp"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
             </div>
           )}
         </>

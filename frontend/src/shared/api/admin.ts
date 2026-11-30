@@ -126,7 +126,7 @@ export async function listAdminProducts(params: { page?: number; size?: number; 
   });
   const items = unwrapList<AdminProduct>(result.data);
   const meta = result.meta;
-  return { items, meta: { page: meta?.page ?? params.page ?? 1, size: meta?.size ?? params.size ?? 20, totalItems: Number(meta?.totalItems ?? items.length), totalPages: meta?.totalPages ?? 1 } };
+  return { items, meta: { page: meta?.page ?? params.page ?? 1, size: meta?.size ?? params.size ?? 20, totalItems: Number(meta?.totalItems ?? meta?.total ?? items.length), totalPages: meta?.totalPages ?? 1 } };
 }
 export const getAdminProduct = (id: number, signal?: AbortSignal) =>
   http.get<AdminProductDetail>(`/catalog/admin/products/${id}`, { signal });
