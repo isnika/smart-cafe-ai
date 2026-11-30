@@ -33,6 +33,9 @@ describe('ManagerLeavePage mock', () => {
   it('loads seeded pending request and updates it after approval', async () => {
     renderApp('/manager/leave-requests');
     expect(await screen.findByText('Nhân Viên')).toBeTruthy();
+    const leaveLink = (await screen.findAllByRole('link', { name: /Duyệt nghỉ phép/ }))[0]!;
+    expect(leaveLink.textContent).toContain('1');
+    expect(leaveLink.querySelector('.bg-red-600')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }));
     expect(screen.getByText('Việc gia đình')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));

@@ -28,23 +28,20 @@ export const PATHS = {
   counterPayment: "/dine-in/pay/counter/:orderId", // Counter Payment QR
 
   // Staff
-  staff: "/staff", // Trang quầy thu ngân; phục vụ và pha chế chuyển tới hàng đợi
+  staff: "/staff", // Dashboard (tab Tổng quan + tab Thu ngân)
   staffQueue: "/staff/queue",
   staffOrder: "/staff/orders/:orderId",
-  staffInvoices: "/staff/invoices",
   staffCheckin: "/staff/checkin",
   staffLeave: "/staff/leave",
   staffSchedule: "/staff/schedule",
-  staffTables: "/staff/tables", // Quản lý bàn và phiên bàn (Thu ngân)
+  staffTables: "/staff/tables", // Bàn & phiên bàn (Staff)
 
   // Manager
   manager: "/manager",
   managerOrders: "/manager/orders",
-  managerInvoices: "/manager/invoices",
   managerReviews: "/manager/reviews",
   managerInventory: "/manager/inventory",
   managerIngredients: "/manager/ingredients",
-  managerRecipes: "/manager/recipes",
   managerForecast: "/manager/forecast",
   managerLeave: "/manager/leave-requests",
   managerSchedules: "/manager/schedules",
@@ -53,7 +50,6 @@ export const PATHS = {
   admin: "/admin",
   adminRevenue: "/admin/revenue",
   adminOrders: "/admin/orders",
-  adminInvoices: "/admin/invoices",
   adminReviews: "/admin/reviews",
   adminBranches: "/admin/branches",
   adminTables: "/admin/tables",
@@ -62,7 +58,6 @@ export const PATHS = {
   adminCategories: "/admin/categories",
   adminMenus: "/admin/menus",
   adminIngredients: "/admin/ingredients",
-  adminRecipes: "/admin/recipes",
   adminSchedules: "/admin/schedules",
 } as const;
 
@@ -76,7 +71,7 @@ export const to = {
   dineInTable: (tableCode: string) => `/dine-in/table/${tableCode}`,
   counterPayment: (orderId: string) => `/dine-in/pay/counter/${orderId}`,
   staffOrder: (orderId: string) => `/staff/orders/${orderId}`,
-  // Thu ngân làm việc tại quầy trong /staff.
+  // Tab Thu ngân nằm trong Dashboard, không có route riêng
   staffCashier: () => `/staff?tab=cashier`,
 } as const;
 
@@ -94,9 +89,9 @@ export function homeAfterLogin(roleName: RoleName, requestedPath?: string | null
   if (!requestedPath) return roleHome[roleName];
   const allowed: Record<RoleName, readonly string[]> = {
     Customer: [PATHS.home, PATHS.menu, PATHS.cart, PATHS.checkout, PATHS.orders, PATHS.profile, PATHS.notifications],
-    Staff: [PATHS.staff, PATHS.staffQueue, PATHS.staffInvoices, PATHS.staffCheckin, PATHS.staffTables, '/staff/orders/'],
-    Manager: [PATHS.manager, PATHS.managerOrders, PATHS.managerInvoices, PATHS.managerInventory, PATHS.managerIngredients, PATHS.managerRecipes, PATHS.managerForecast, PATHS.managerSchedules],
-    Admin: [PATHS.admin, PATHS.adminRevenue, PATHS.adminOrders, PATHS.adminInvoices, PATHS.adminBranches, PATHS.adminTables, PATHS.adminUsers, PATHS.adminProducts, PATHS.adminCategories, PATHS.adminMenus, PATHS.adminIngredients, PATHS.adminRecipes, PATHS.adminSchedules],
+    Staff: [PATHS.staff, PATHS.staffQueue, PATHS.staffCheckin, PATHS.staffTables, '/staff/orders/'],
+    Manager: [PATHS.manager, PATHS.managerOrders, PATHS.managerInventory, PATHS.managerIngredients, PATHS.managerForecast, PATHS.managerSchedules],
+    Admin: [PATHS.admin, PATHS.adminRevenue, PATHS.adminOrders, PATHS.adminBranches, PATHS.adminTables, PATHS.adminUsers, PATHS.adminProducts, PATHS.adminCategories, PATHS.adminMenus, PATHS.adminIngredients, PATHS.adminSchedules],
   };
   const canOpen = allowed[roleName].some((path) =>
     path.endsWith('/') ? requestedPath.startsWith(path) : requestedPath === path || requestedPath.startsWith(`${path}/`),
