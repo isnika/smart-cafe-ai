@@ -25,7 +25,8 @@ Write-Host "`n[2/3] Đóng gói Layered JAR cho 10 Microservices qua Maven Wrapp
 $startTime = Get-Date
 
 try {
-    .\mvnw.cmd clean package -DskipTests
+    $backendPath = (Get-Location).Path
+    docker run --rm --mount "type=bind,source=$backendPath,target=/workspace" -w /workspace maven:3.10.2-eclipse-temurin-17 mvn -B clean package -DskipTests
     if ($LASTEXITCODE -ne 0) {
         Write-Host "-> Lỗi khi biên dịch Maven!" -ForegroundColor Red
         exit 1
