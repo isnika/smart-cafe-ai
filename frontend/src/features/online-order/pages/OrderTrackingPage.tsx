@@ -1,4 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { PATHS } from '@/app/routes';
 import { PageHeader } from '@/features/dine-in/components/PageHeader';
 import { formatVnd } from '@/shared/lib';
@@ -8,6 +10,7 @@ import { CustomerOrderInvoiceSection } from '../components/CustomerOrderInvoiceS
 import { OrderTimeline } from '../components/OrderTimeline';
 import { OrderReviews } from '../components/OrderReviews';
 import { useOrderTracking } from '../hooks/useOrderTracking';
+import { myOrderApi } from '@/shared/api';
 import {
   PAYMENT_STATUS_LABEL,
   formatVnDateTime,
@@ -26,6 +29,21 @@ export default function OrderTrackingPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const t = useOrderTracking(orderId);
   const { order } = t;
+  const queryClient = useQueryClient();
+  const confirmReceived = useMutation({
+    mutationFn: () => myOrderApi.confirmMyOrderReceived(order!.id, { version: order!.version }),
+    onSuccess: async () => {
+      toast.success('Đã xác nhận nhận hàng');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['order', 'me', order!.id] }),
+        queryClient.invalidateQueries({ queryKey: ['order', 'history', order!.id] }),
+      ]);
+    },
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : 'Không thể xác nhận nhận hàng');
+      void queryClient.invalidateQueries({ queryKey: ['order', 'me', order!.id] });
+    },
+  });
 
   return (
     <div className="min-h-screen bg-primary-50">
@@ -93,6 +111,18 @@ export default function OrderTrackingPage() {
           )}
 
           <CancelOrderSection order={order} />
+
+          {order.status === 'Shipping' && order.fulfillmentType === 'Delivery' && (
+            <section className="rounded-lg border border-primary-100 bg-white p-4">
+              <Button
+                fullWidth
+                loading={confirmReceived.isPending}
+                onClick={() => confirmReceived.mutate()}
+              >
+                ĐÃ NHẬN ĐƯỢC HÀNG
+              </Button>
+            </section>
+          )}
 
           <OrderTimeline
             history={t.history}

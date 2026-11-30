@@ -104,13 +104,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   applySession: (session) => {
     const branchId = session.branchId ?? session.user.branchId ?? null;
+    const roleNameRaw = session.user.roleNameRaw ?? null;
     changeOnlineCartOwner(session.roleName === 'Customer' ? session.user.id : null);
     if (session.roleName === 'Customer') useOnlineCartStore.setState({ syncStatus: 'loading' });
     save({
       accessToken: session.accessToken,
       refreshToken: session.refreshToken ?? null,
       roleName: session.roleName,
-      roleNameRaw: session.roleNameRaw ?? session.user.roleNameRaw ?? null,
+      roleNameRaw,
       branchId,
     });
     set({
@@ -119,7 +120,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       refreshToken: session.refreshToken ?? null,
       user: session.user,
       roleName: session.roleName,
-      roleNameRaw: session.roleNameRaw ?? session.user.roleNameRaw ?? null,
+      roleNameRaw,
       branchId,
     });
     if (session.roleName === 'Customer') void import('@/features/online-order/cart-session').then(m => m.loadOnlineCartSession(session.user.id));
@@ -167,6 +168,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const roleName = identityApi.roleFromUser(user) ?? get().roleName;
       if (!roleName) throw new Error('API /users/me không trả về vai trò hợp lệ');
       const roleNameRaw = user.roleNameRaw ?? get().roleNameRaw;
+      if (roleNameRaw) user.roleNameRaw = roleNameRaw;
       const branchId = user.branchId !== undefined ? user.branchId : get().branchId;
       changeOnlineCartOwner(roleName === 'Customer' ? user.id : null);
       if (roleName === 'Customer') useOnlineCartStore.setState({ syncStatus: 'loading' });

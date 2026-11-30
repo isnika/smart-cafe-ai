@@ -58,6 +58,7 @@ describe('Phase 4 QA — Giao diện Thu ngân Quản lý hóa đơn VAT & Giớ
     });
 
     await signIn('staff@smartcafe.vn');
+    useAuthStore.setState({ roleNameRaw: 'ROLE_CASHIER' });
     renderApp('/staff/invoices');
 
     expect(await screen.findByText('2 chờ xử lý')).toBeTruthy();

@@ -28,7 +28,6 @@ export interface MockAccount {
 
 const ROLE_IDS: Record<RoleName, number> = { Customer: 1, Staff: 2, Manager: 3, Admin: 4 };
 export const MOCK_PASSWORD = '123456';
-export const MOCK_CONTACT_OTP = '123456';
 
 /** Simulate Identity responses whose login/session omits branch_id. */
 export const identityMockConfig = { omitBranchId: false };
@@ -63,11 +62,9 @@ function seedAccounts(): MockAccount[] {
 
 /** Mảng dùng chung (mutable) — handler khác / auth-flow import để đọc & sửa. */
 export const MOCK_ACCOUNTS: MockAccount[] = seedAccounts();
-const pendingContactOtps = new Map<string, { phone: string; otp: string }>();
 
 export function resetAuthMock(): void {
   MOCK_ACCOUNTS.splice(0, MOCK_ACCOUNTS.length, ...seedAccounts());
-  pendingContactOtps.clear();
   identityMockConfig.omitBranchId = false;
   tokenEpoch = 0;
   usedRefreshTokens.clear();
@@ -248,46 +245,6 @@ export const identityHandlers = [
       fail(400, 'VALIDATION_ERROR', 'Họ tên không được để trống');
     }
     account.fullName = body.fullName.trim();
-    return ok(toUser(account));
-  })),
-  // POST /users/me/contact/otp — email OTP authorizes changing a phone number.
-  http.post(url('/users/me/contact/otp'), guardedV1(async ({ request }) => {
-    const account = requireAccount(request);
-    const body = await readJson<{ phone?: string }>(request);
-    const phone = body.phone?.trim() ?? '';
-    if (!/^(?:\+84|0)[35789]\d{8}$/.test(phone)) {
-      fail(400, 'VALIDATION_ERROR', 'Số điện thoại mới không hợp lệ');
-    }
-    const normalized = phone.startsWith('+84') ? `0${phone.slice(3)}` : phone;
-    if (normalized === account.phone) fail(400, 'VALIDATION_ERROR', 'Số điện thoại mới phải khác số hiện tại');
-    if (MOCK_ACCOUNTS.some((other) => other.id !== account.id && other.phone === normalized)) {
-      fail(409, 'CONFLICT', 'Số điện thoại đã được sử dụng');
-    }
-    pendingContactOtps.set(account.id, { phone: normalized, otp: MOCK_CONTACT_OTP });
-    return ok('Yêu cầu gửi OTP đổi số điện thoại đã được tiếp nhận');
-  })),
-  // PUT /users/me/contact
-  http.put(url('/users/me/contact'), guardedV1(async ({ request }) => {
-    const account = requireAccount(request);
-    const body = await readJson<{ phone?: string; new_phone?: string; otp_code?: string }>(request);
-    const currentPhone = body.phone?.trim() ?? '';
-    const phone = body.new_phone?.trim() ?? currentPhone;
-    const normalized = phone.startsWith('+84') ? `0${phone.slice(3)}` : phone;
-    const pending = pendingContactOtps.get(account.id);
-    if (body.new_phone && currentPhone !== account.phone) {
-      fail(400, 'CONTACT_MISMATCH', 'Số điện thoại hiện tại không khớp tài khoản');
-    }
-    if (!/^(?:\+84|0)[35789]\d{8}$/.test(phone)) {
-      fail(400, 'VALIDATION_ERROR', 'Số điện thoại mới không hợp lệ');
-    }
-    if (!pending || pending.phone !== normalized || pending.otp !== body.otp_code) {
-      fail(400, 'OTP_INVALID', 'Mã OTP không hợp lệ hoặc đã hết hạn');
-    }
-    if (MOCK_ACCOUNTS.some((other) => other.id !== account.id && other.phone === normalized)) {
-      fail(409, 'CONFLICT', 'Số điện thoại đã được sử dụng');
-    }
-    account.phone = normalized;
-    pendingContactOtps.delete(account.id);
     return ok(toUser(account));
   })),
   // POST /users/me/avatar

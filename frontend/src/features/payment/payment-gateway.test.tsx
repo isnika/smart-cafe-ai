@@ -81,7 +81,7 @@ describe('Dine-in checkout → cổng thanh toán giả lập', () => {
 
     // Staff: đơn nằm ở "Đã trả online", không còn ở "Chờ thu tại quầy"
     expect(cashierGroup(db.orders[0]!)).toBe('paid_online');
-    loginAs('Staff');
+    loginAs('Staff', { roleNameRaw: 'ROLE_CASHIER' });
     renderApp('/staff?tab=cashier');
     const online = await screen.findByRole('region', { name: 'Đã trả online' });
     expect(await within(online).findByText(/#SC00001/)).toBeTruthy();

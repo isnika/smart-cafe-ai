@@ -66,9 +66,13 @@ export const chatHandlers = [
       const branchId = body.branchId ?? BRANCH_ID;
       if (branchId !== BRANCH_ID) fail(404, 'BRANCH_NOT_FOUND', `Không có chi nhánh ${branchId}`);
 
-      const existing = db.chatSessions.find(
-        (s) => s.status !== 'Closed' && (userId ? s.userId === userId : !s.userId && s.guestKey === guestKey),
-      );
+      const isOwnedByCaller = (session: ChatSession) =>
+        userId ? session.userId === userId : !session.userId && session.guestKey === guestKey;
+      const existing = body.newSession
+        ? undefined
+        : body.sessionId
+          ? db.chatSessions.find((session) => session.id === body.sessionId && isOwnedByCaller(session))
+          : db.chatSessions.find((session) => session.status !== 'Closed' && isOwnedByCaller(session));
       if (existing) return HttpResponse.json<ChatSession>(existing);
 
       const session: ChatSession = {

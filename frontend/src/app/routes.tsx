@@ -28,14 +28,14 @@ export const PATHS = {
   counterPayment: "/dine-in/pay/counter/:orderId", // Counter Payment QR
 
   // Staff
-  staff: "/staff", // Dashboard (tab Tổng quan + tab Thu ngân)
+  staff: "/staff", // Trang quầy thu ngân; phục vụ và pha chế chuyển tới hàng đợi
   staffQueue: "/staff/queue",
   staffOrder: "/staff/orders/:orderId",
   staffInvoices: "/staff/invoices",
   staffCheckin: "/staff/checkin",
   staffLeave: "/staff/leave",
   staffSchedule: "/staff/schedule",
-  staffTables: "/staff/tables", // Bàn & phiên bàn (Staff)
+  staffTables: "/staff/tables", // Quản lý bàn và phiên bàn (Thu ngân)
 
   // Manager
   manager: "/manager",
@@ -76,7 +76,7 @@ export const to = {
   dineInTable: (tableCode: string) => `/dine-in/table/${tableCode}`,
   counterPayment: (orderId: string) => `/dine-in/pay/counter/${orderId}`,
   staffOrder: (orderId: string) => `/staff/orders/${orderId}`,
-  // Tab Thu ngân nằm trong Dashboard, không có route riêng
+  // Thu ngân làm việc tại quầy trong /staff.
   staffCashier: () => `/staff?tab=cashier`,
 } as const;
 

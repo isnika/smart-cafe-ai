@@ -24,15 +24,16 @@ export default function StaffTablesPage() {
   const [page, setPage] = useState(1);
   const tables = useStaffTables(branchId);
   const sessions = useStaffSessions(branchId, filter, page);
+  const openSessions = useStaffSessions(branchId, 'open', 1);
   const action = useSessionStatusAction();
 
   const changeFilter = (next: SessionFilter) => {
     setFilter(next);
     setPage(1);
   };
-  const counts = tables.data ? countTables(tables.data) : null;
+  const counts = tables.data && openSessions.data ? countTables(tables.data, openSessions.data.items) : null;
   const meta = sessions.data?.meta;
-  const refetchAll = () => void Promise.all([tables.refetch(), sessions.refetch()]);
+  const refetchAll = () => void Promise.all([tables.refetch(), sessions.refetch(), openSessions.refetch()]);
 
   // Khi BE chưa trả branch_id, FE mock dùng branch mặc định cấu hình ở auth/branch-context.
   if (branchId === null) {
@@ -50,7 +51,7 @@ export default function StaffTablesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-caption text-gray-500">Nhân viên / Bàn</p>
+          <p className="text-caption text-gray-500">Thu ngân / Bàn</p>
           <h1 className="text-h2 text-gray-900">Bàn & phiên bàn</h1>
         </div>
         <Button variant="outline" size="sm" loading={(tables.isFetching || sessions.isFetching) && !tables.isPending} leftIcon={<RefreshCw className="size-4" aria-hidden />} onClick={refetchAll}>
@@ -66,7 +67,6 @@ export default function StaffTablesPage() {
           {counts && (
             <p role="status" className="text-body text-gray-600">
               Trống {counts.empty} · Đang có khách {counts.occupied}
-              {counts.unknown > 0 ? ` · Không rõ ${counts.unknown}` : ''}
             </p>
           )}
         </div>
@@ -87,7 +87,16 @@ export default function StaffTablesPage() {
             </Button>
           </div>
         )}
-        {tables.data && (tables.data.length === 0 ? <p role="status" className="text-body text-gray-500">Chi nhánh chưa có bàn nào.</p> : <TableGrid tables={tables.data} />)}
+        {openSessions.isError && (
+          <div role="alert" className="rounded-lg border border-error/30 bg-error-soft p-4 text-error-strong">
+            <p className="font-medium">Không xác định được trạng thái bàn</p>
+            <p className="text-body">{errorText(openSessions.error, 'Vui lòng thử lại.')}</p>
+            <Button className="mt-3" variant="outline" size="sm" onClick={() => void openSessions.refetch()}>
+              Thử lại
+            </Button>
+          </div>
+        )}
+        {tables.data && (tables.data.length === 0 ? <p role="status" className="text-body text-gray-500">Chi nhánh chưa có bàn nào.</p> : <TableGrid tables={tables.data} openSessions={openSessions.data?.items} statusLoadError={openSessions.isError} />)}
       </section>
 
       <section aria-label="Phiên bàn" className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 md:p-5">

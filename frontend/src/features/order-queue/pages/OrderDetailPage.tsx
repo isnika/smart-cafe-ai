@@ -4,8 +4,10 @@ import { AlertTriangle, Banknote, FileText } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PATHS } from '@/app/routes';
+import { useAuthStore } from '@/features/auth/store';
 import { isApiError, paymentApi } from '@/shared/api';
 import { formatVnd } from '@/shared/lib';
+import { staffWorkRoleFromRaw } from '@/shared/lib/staff-role';
 import type { OrderDetail } from '@/shared/types';
 import { Badge, Button, Modal, Skeleton } from '@/shared/ui';
 import { newKey } from '@/features/online-order/payment';
@@ -52,6 +54,8 @@ function NotFound() {
 
 function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchOrder: () => void }) {
   const qc = useQueryClient();
+  const roleNameRaw = useAuthStore((state) => state.roleNameRaw);
+  const workRole = staffWorkRoleFromRaw(roleNameRaw);
   const mutation = useChangeOrderStatus(order.id);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -61,13 +65,24 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
   // Lấy ca thu ngân hiện tại để xác nhận COD
   const shiftQuery = useCurrentCashierShift();
 
-  const next = nextAdvanceStatus(order);
+  const canAdvance =
+    workRole === 'barista'
+      ? order.status === 'Confirmed' || order.status === 'Preparing'
+      : order.status === 'Pending' ||
+        order.status === 'Ready' ||
+        order.status === 'Shipping' ||
+        order.status === 'Served';
+  const next = canAdvance ? nextAdvanceStatus(order) : null;
   const label = advanceLabel(order);
-  const cancelTo = cancelTarget(order);
+  const cancelTo = workRole === 'waiter' ? cancelTarget(order) : null;
   const error = mutation.error ? (isApiError(mutation.error) ? mutation.error.message : 'Không cập nhật được đơn.') : null;
 
   const isCompleteAction = next === 'Completed';
-  const isPaymentPending = isCompleteAction && order.paymentStatus !== 'Paid';
+  const isPaymentPending =
+    workRole === 'waiter' &&
+    isCompleteAction &&
+    order.fulfillmentType === 'Delivery' &&
+    order.paymentStatus !== 'Paid';
 
   const collectCodMutation = useMutation({
     mutationFn: async () => {
@@ -125,6 +140,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
 
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-4">
+          {workRole === 'waiter' && (
           <section aria-label="Tài chính" className="rounded-lg border border-gray-200 bg-white p-5">
             <h2 className="text-h3">{whereLabel(order)} · Tài chính &amp; kiểm soát</h2>
             <div className="mt-3 rounded-md border border-accent-200 bg-accent-50 p-4">
@@ -152,6 +168,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
               </div>
             </div>
           </section>
+          )}
 
           <section aria-label="Nhật ký trạng thái" className="rounded-lg border border-gray-200 bg-white p-5">
             <h2 className="text-h4">Nhật ký trạng thái</h2>
@@ -186,7 +203,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
                   <span>
                     {i.quantity}x {i.productName}
                   </span>
-                  <span>{formatVnd(i.lineTotal)}</span>
+                  {workRole === 'waiter' && <span>{formatVnd(i.lineTotal)}</span>}
                 </div>
                 <p className="text-caption text-gray-500">
                   {[i.variantName !== 'Standard' ? `Size: ${i.variantName}` : null, ...i.options.map((o) => o.optionName), i.note].filter(Boolean).join(' • ')}
@@ -244,7 +261,14 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
                 Gửi yêu cầu hủy đơn
               </Button>
             )}
-            {!next && !cancelTo && <p className="text-center text-caption text-gray-500">Đơn đã kết thúc — không còn thao tác.</p>}
+            {!next && !cancelTo && workRole === 'barista' && (
+              <p role="status" className="text-center text-caption text-gray-500">
+                Bước tiếp theo thuộc nghiệp vụ phục vụ.
+              </p>
+            )}
+            {!next && !cancelTo && workRole === 'waiter' && (
+              <p className="text-center text-caption text-gray-500">Đơn đã kết thúc — không còn thao tác.</p>
+            )}
           </div>
         </aside>
       </div>

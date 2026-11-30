@@ -120,6 +120,7 @@ public class DataApiDto {
         private Integer productId;
 
         private String name;
+        private String image;
         private String category;
         private String description;
         private String temperature;

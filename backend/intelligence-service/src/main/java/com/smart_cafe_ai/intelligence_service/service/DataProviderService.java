@@ -205,6 +205,7 @@ public class DataProviderService {
                         products.add(SnapshotProduct.builder()
                                 .productId(integerValue(p.get("id")))
                                 .name((String) p.get("name"))
+                                .image((String) p.get("image"))
                                 .category((String) p.get("category_name"))
                                 .description((String) p.get("description"))
                                 .temperature((String) p.get("temperature"))

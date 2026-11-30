@@ -42,7 +42,7 @@ export function RecommendationSection({ variant, excludeProductId }: Props) {
       </div>
 
       {state === 'loading' && (
-        <div role="status" aria-busy aria-label="Đang tải gợi ý" className="-mx-4 flex gap-3 overflow-hidden px-4">
+        <div role="status" aria-busy aria-label="Đang tải gợi ý" className="flex gap-3 overflow-hidden">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-60 w-40 shrink-0 rounded-xl" />
           ))}
@@ -65,7 +65,7 @@ export function RecommendationSection({ variant, excludeProductId }: Props) {
       )}
 
       {state === 'ready' && (
-        <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2">
+        <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
           {items.map((item) => (
             <li key={item.id} className="w-40 shrink-0 snap-start">
               <RecommendationCard item={item} onAdd={fulfillment ? () => setPicking(item.product) : undefined} />

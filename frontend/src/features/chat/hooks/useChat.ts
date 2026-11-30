@@ -138,9 +138,20 @@ export function useChat(open: boolean) {
     },
   });
 
+  const handOff = useMutation({
+    mutationFn: () => {
+      if (currentSessionId === undefined) throw new Error('Chat session is not ready');
+      return intelligenceApi.handOffChat(currentSessionId, guestKey, branchId);
+    },
+    onSuccess: (nextSession) => {
+      qc.setQueryData(currentSessionKey, nextSession);
+      rememberSession(owner, branchId, nextSession);
+    },
+  });
+
   const sendMessage = (content: string) => {
     const trimmed = content.trim();
-    if (!trimmed || currentSessionId === undefined || send.isPending || session.data?.status !== 'Active') return;
+    if (!trimmed || currentSessionId === undefined || send.isPending || session.data?.status === 'Closed') return;
     send.mutate({ sessionId: currentSessionId, content: trimmed, clientMessageId: newClientMessageId() });
   };
 
@@ -169,6 +180,11 @@ export function useChat(open: boolean) {
       createNew.mutate();
     },
     creatingNew: createNew.isPending,
+    handOffToStaff: () => {
+      if (session.data?.status === 'Active' && !handOff.isPending) handOff.mutate();
+    },
+    handingOff: handOff.isPending,
+    handOffError: handOff.isError,
     sending: send.isPending,
     typing: send.isPending,
     sendError: send.isError && send.variables?.sessionId === currentSessionId,
