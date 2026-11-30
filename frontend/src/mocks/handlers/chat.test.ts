@@ -43,6 +43,14 @@ describe('POST /chat/sessions', () => {
     expect(db.chatSessions).toHaveLength(2);
   });
 
+  it('tạo phiên mới cho cùng chủ và mở lại đúng phiên theo id', async () => {
+    const first = await intelligenceApi.createChatSession({ guestKey: 'guest-1' });
+    const next = await intelligenceApi.createChatSession({ guestKey: 'guest-1', newSession: true });
+    const reopened = await intelligenceApi.createChatSession({ guestKey: 'guest-1', sessionId: next.id });
+    expect(next.id).not.toBe(first.id);
+    expect(reopened.id).toBe(next.id);
+  });
+
   it('thiếu cả userId lẫn guestKey → 400', async () => {
     const err = await intelligenceApi.createChatSession({}).catch((e: unknown) => e);
     expect(isApiError(err) && err.status).toBe(400);
