@@ -7,8 +7,6 @@ import { formatVnd } from '@/shared/lib';
 import type { FulfillmentType, OrderDetail } from '@/shared/types';
 import { Button, Skeleton } from '@/shared/ui';
 import { cn } from '@/shared/lib/cn';
-import { staffWorkRoleFromRaw } from '@/shared/lib/role-label';
-import { useAuthStore } from '@/features/auth/store';
 import { OrderCard } from '../components/OrderCard';
 import { useOrderQueue } from '../hooks/useOrders';
 import { COLUMN_STYLE, FULFILLMENT_LABEL, itemCount, QUEUE_COLUMNS, STATUS_LABEL, timeLabel, whereLabel } from '../status';
@@ -29,8 +27,6 @@ const pill = (active: boolean) =>
 
 export default function OrderQueuePage() {
   const queue = useOrderQueue();
-  const roleNameRaw = useAuthStore((state) => state.roleNameRaw);
-  const isBarista = staffWorkRoleFromRaw(roleNameRaw) === 'barista';
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
@@ -49,9 +45,8 @@ export default function OrderQueuePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-caption text-gray-500">{isBarista ? 'Pha chế / Hàng đợi' : 'Nhân viên / Live Queue'}</p>
-          <h1 className="text-h2 text-gray-900">{isBarista ? 'Hàng đợi pha chế' : 'Hàng đợi chế biến'}</h1>
-          {isBarista && <p className="mt-1 text-body text-gray-600">Ưu tiên đơn cũ trước, cập nhật tiến độ pha chế theo từng đơn.</p>}
+          <p className="text-caption text-gray-500">Nhân viên / Live Queue</p>
+          <h1 className="text-h2 text-gray-900">Hàng đợi chế biến</h1>
         </div>
         <label className="relative w-full max-w-xs">
           <span className="sr-only">Tìm mã đơn hoặc tên bàn</span>

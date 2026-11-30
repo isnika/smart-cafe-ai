@@ -1,4 +1,4 @@
-import type { ChangeOrderStatusInput, CreateOrderInput, FulfillmentType, ListOrdersParams, OrderDetail, OrderSource, OrderStatus, Page } from '@/shared/types';
+import type { ChangeOrderStatusInput, CreateOrderInput, ListOrdersParams, OrderDetail, Page } from '@/shared/types';
 import { http } from './http';
 import { guestHeaders, HEADER_IDEMPOTENCY_KEY } from './guest';
 
@@ -231,20 +231,6 @@ export async function listManagerOrders(branchId: number, size = 100, signal?: A
   const items = Array.isArray(data) ? data : wrapped?.items ?? [];
   return { items, total: Number(meta?.total ?? wrapped?.total ?? items.length), page: meta?.page ?? wrapped?.page ?? 1, pageSize: meta?.size ?? wrapped?.size ?? wrapped?.pageSize ?? size };
 }
-
-export interface OrderSummary {
-  totalOrders: number;
-  completedOrders: number;
-  totalRevenue: number;
-  byStatus: { status: OrderStatus; count: number }[];
-  bySource: { orderSource: OrderSource; count: number }[];
-  byFulfillment: { fulfillmentType: FulfillmentType; count: number }[];
-}
-
-/** Branch-scoped order totals and composition for an optional creation-date range. */
-export const getOrderSummary = (branchId: number, from?: string, to?: string, signal?: AbortSignal) =>
-  http.get<OrderSummary>('/orders/summary', { query: { branch_id: branchId, from, to }, signal });
-
 export const getOrder = async (id: number) => toOrderDetail(await http.get<unknown>(`${P}/${id}`));
 
 /** Lệch version → ApiError 409 VERSION_CONFLICT; sai transition → INVALID_TRANSITION. */

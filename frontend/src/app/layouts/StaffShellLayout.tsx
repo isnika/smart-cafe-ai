@@ -1,7 +1,6 @@
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   BarChart3,
-  Banknote,
   Boxes,
   ClipboardList,
   Coffee,
@@ -16,7 +15,7 @@ import {
   Users,
   CalendarDays,
   Tags,
-  BookOpen,
+  ChefHat,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
@@ -24,7 +23,7 @@ import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
-import { accountRoleLabelFromRaw, staffWorkRoleFromRaw } from "@/shared/lib/role-label";
+import { accountRoleLabelFromRaw } from "@/shared/lib/role-label";
 
 interface NavItem {
   to: string;
@@ -47,7 +46,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/manager/orders", label: "Đơn hàng", icon: ClipboardList },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
-    { to: "/manager/recipes", label: "Công thức", icon: BookOpen },
+    { to: "/manager/recipes", label: "Công thức", icon: ChefHat },
     { to: "/manager/forecast", label: "Dự báo AI", icon: Sparkles },
     { to: "/manager/leave-requests", label: "Duyệt nghỉ phép", icon: CalendarDays },
     { to: "/manager/schedules", label: "Ca làm việc", icon: CalendarDays },
@@ -62,6 +61,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin/categories", label: "Danh mục", icon: Tags },
     { to: "/admin/menus", label: "Thực đơn chi nhánh", icon: ClipboardList },
     { to: "/admin/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/admin/recipes", label: "Công thức", icon: ChefHat },
     { to: "/admin/users", label: "Tài khoản & Quyền", icon: Users },
     { to: "/admin/schedules", label: "Ca làm việc", icon: CalendarDays },
   ],
@@ -120,40 +120,11 @@ export function StaffShellLayout() {
   const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const location = useLocation();
-  const workRole = staffWorkRoleFromRaw(roleNameRaw);
-  const activeOrders = useActiveOrderCount(roleName === "Staff" && workRole !== 'cashier');
-  const isSharedStaffPath = location.pathname === '/staff/leave' || location.pathname === '/staff/checkin';
-  const isBaristaOrderPath =
-    location.pathname === '/staff/queue' || location.pathname.startsWith('/staff/orders/');
+  const activeOrders = useActiveOrderCount(roleName === "Staff");
 
   if (!user || !roleName || roleName === "Customer") return null;
-  if (
-    (workRole === 'cashier' && location.pathname !== '/staff' && !isSharedStaffPath) ||
-    (workRole === 'barista' &&
-      location.pathname !== '/staff' &&
-      !isBaristaOrderPath &&
-      !isSharedStaffPath)
-  ) {
-    return <Navigate to={workRole === 'cashier' ? '/staff' : '/staff/queue'} replace />;
-  }
-
   const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
-  const staffItems: NavItem[] | null =
-    workRole === 'cashier'
-      ? [
-          { to: '/staff', label: 'Thu ngân', icon: Banknote, end: true },
-          { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
-          { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
-        ]
-      : workRole === 'barista'
-        ? [
-            { to: '/staff/queue', label: 'Hàng đợi pha chế', icon: Coffee },
-            { to: '/staff/leave', label: 'Lịch & nghỉ phép', icon: CalendarDays },
-            { to: '/staff/checkin', label: 'Check-in QR', icon: ScanLine },
-          ]
-        : null;
-  const items = (staffItems ?? navByRole[roleName]).map((i) =>
+  const items = navByRole[roleName].map((i) =>
     i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
   );
 

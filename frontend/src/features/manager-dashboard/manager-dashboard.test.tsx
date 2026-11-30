@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,50 +74,6 @@ describe('/manager', () => {
     for (const label of ['Tại bàn', 'Mang đi', 'Giao hàng', 'QR', 'POS', 'Online']) {
       expect(await within(mixCard).findByText(label)).toBeTruthy();
     }
-  });
-
-  it('thống kê tổng đơn mặc định từ một tháng trước đến hôm nay và lọc được khoảng ngày', async () => {
-    const requestUrls: URL[] = [];
-    server.use(http.get(url('/orders/summary'), ({ request }) => {
-      requestUrls.push(new URL(request.url));
-      return HttpResponse.json({
-        success: true,
-        data: {
-          total_orders: 3,
-          completed_orders: 2,
-          total_revenue: 120000,
-          by_status: [{ status: 'Completed', count: 2 }, { status: 'Pending', count: 1 }],
-          by_source: [{ order_source: 'QR', count: 3 }],
-          by_fulfillment: [{ fulfillment_type: 'Dine_In', count: 3 }],
-        },
-        meta: null,
-      });
-    }));
-    renderApp('/manager');
-
-    const summaryHeading = await screen.findByRole('heading', { name: 'Thống kê đơn hàng' });
-    const summaryCard = summaryHeading.parentElement?.parentElement?.parentElement as HTMLElement;
-    await within(summaryCard).findByText('3');
-    await waitFor(() => {
-      expect(requestUrls[0]?.searchParams.get('from')).toBe('2026-09-30');
-      expect(requestUrls[0]?.searchParams.get('to')).toBe('2026-10-30');
-    });
-    expect(await within(summaryCard).findByText('Hoàn thành')).toBeTruthy();
-    const fromInput = within(summaryCard).getByLabelText('Ngày bắt đầu thống kê');
-    const toInput = within(summaryCard).getByLabelText('Ngày kết thúc thống kê');
-    expect((fromInput as HTMLInputElement).value).toBe('30-09-2026');
-    expect((toInput as HTMLInputElement).value).toBe('30-10-2026');
-    expect(within(summaryCard).getByLabelText('Lịch ngày kết thúc').getAttribute('max')).toBe('2026-10-30');
-
-    fireEvent.change(fromInput, { target: { value: '05-03-2025' } });
-    fireEvent.change(toInput, { target: { value: '20-03-2025' } });
-    await waitFor(() => expect(requestUrls.some((request) => request.searchParams.get('from') === '2025-03-05' && request.searchParams.get('to') === '2025-03-20')).toBe(true));
-
-    fireEvent.change(toInput, { target: { value: '01-11-2026' } });
-    expect(toInput.getAttribute('aria-invalid')).toBe('true');
-
-    fireEvent.change(fromInput, { target: { value: '' } });
-    await waitFor(() => expect(requestUrls.some((request) => !request.searchParams.has('from') && request.searchParams.get('to') === '2025-03-20')).toBe(true));
   });
 
   it('card cảnh báo kho khớp seed: 1 hết + 3 sắp hết, Hết hàng lên trước', async () => {

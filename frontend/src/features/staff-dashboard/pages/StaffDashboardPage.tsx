@@ -1,8 +1,6 @@
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { CashierTab } from '@/features/cashier/components/CashierTab';
-import { useAuthStore } from '@/features/auth/store';
 import { cn } from '@/shared/lib/cn';
-import { staffWorkRoleFromRaw } from '@/shared/lib/role-label';
 import { OverviewTab } from '../components/OverviewTab';
 
 type Tab = 'overview' | 'cashier';
@@ -14,24 +12,8 @@ const TABS: { id: Tab; label: string }[] = [
 /** Tab nằm trong query `?tab=cashier` (khớp `to.staffCashier()`), nên tải lại trang hoặc chia sẻ link vẫn giữ tab. */
 export default function StaffDashboardPage() {
   const [params, setParams] = useSearchParams();
-  const roleNameRaw = useAuthStore((state) => state.roleNameRaw);
-  const workRole = staffWorkRoleFromRaw(roleNameRaw);
   const tab: Tab = params.get('tab') === 'cashier' ? 'cashier' : 'overview';
   const select = (next: Tab) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
-
-  if (workRole === 'barista') return <Navigate to="/staff/queue" replace />;
-  if (workRole === 'cashier') {
-    return (
-      <div className="space-y-4">
-        <div>
-          <p className="text-caption text-gray-500">Thu ngân / Giao dịch</p>
-          <h1 className="text-h2 text-gray-900">Quầy thu ngân</h1>
-          <p className="mt-1 text-body text-gray-600">Tra cứu hóa đơn và xác nhận thanh toán tại quầy.</p>
-        </div>
-        <CashierTab />
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-4">

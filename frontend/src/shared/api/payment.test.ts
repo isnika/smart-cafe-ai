@@ -2,7 +2,7 @@ import { http as mswHttp, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, configureHttp } from './http';
-import { createPayment, getPaymentById, listPayments, toPayResult } from './payment';
+import { createPayment, getPaymentById, toPayResult } from './payment';
 
 // Chạy với VITE_API_BASE_URL=http://localhost/api (vite.config.ts → test.env)
 const U = (p: string) => `http://localhost/api${p}`;
@@ -37,7 +37,7 @@ const input = {
 };
 
 describe('createPayment (POST /payments)', () => {
-  it('đúng path, body snake_case có idempotency_key, Idempotency-Key + Bearer; map response phẳng', async () => {
+  it('đúng path, body snake_case, Idempotency-Key + Bearer; map response phẳng', async () => {
     let seen: { method: string; path: string; headers: Headers; body: unknown } | null = null;
     server.use(
       mswHttp.post(U('/payments'), async ({ request }) => {
@@ -59,7 +59,6 @@ describe('createPayment (POST /payments)', () => {
       branch_id: 1,
       payment_method: 'VNPay',
       allocations: [{ order_id: 42, allocated_amount: 85000 }],
-      idempotency_key: 'idem-1',
       return_url: 'http://localhost:5173/payment/42/return',
     });
     expect(r.redirectUrl).toBe('https://pay.example/vnpay?x=1'); // payment_url → redirectUrl
@@ -72,52 +71,6 @@ describe('createPayment (POST /payments)', () => {
     const e = await createPayment(input, { idempotencyKey: 'idem-2' }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ApiError);
     expect(e).toMatchObject({ status: 409, code: 'ORDER_ALREADY_PAID', message: 'Đơn đã thanh toán', traceId: 't-err' });
-  });
-});
-
-describe('listPayments (GET /payments)', () => {
-  it('chỉ gửi query backend hỗ trợ rồi lọc order/status trên response', async () => {
-    let seen: URL | null = null;
-    server.use(mswHttp.get(U('/payments'), ({ request }) => {
-      seen = new URL(request.url);
-      return envelope([
-        { ...wirePayment, id: 1, status: 'Success', allocations: [{ id: 1, order_id: 42, allocated_amount: '85000.00' }] },
-        { ...wirePayment, id: 2, status: 'Pending', allocations: [{ id: 2, order_id: 42, allocated_amount: '85000.00' }] },
-        { ...wirePayment, id: 3, status: 'Success', allocations: [{ id: 3, order_id: 88, allocated_amount: '50000.00' }] },
-      ]);
-    }));
-
-    const results = await listPayments({ branchId: 1, orderId: 42, status: 'Success' });
-
-    expect(seen?.searchParams.get('branch_id')).toBe('1');
-    expect(seen?.searchParams.get('page')).toBe('1');
-    expect(seen?.searchParams.get('size')).toBe('100');
-    expect(seen?.searchParams.has('order_id')).toBe(false);
-    expect(seen?.searchParams.has('status')).toBe(false);
-    expect(results).toHaveLength(1);
-    expect(results[0]?.payment.id).toBe(1);
-  });
-
-  it('paginates when finding a specific order payment', async () => {
-    const requestedPages: string[] = [];
-    server.use(mswHttp.get(U('/payments'), ({ request }) => {
-      const current = new URL(request.url);
-      const page = current.searchParams.get('page') ?? '1';
-      requestedPages.push(page);
-      return HttpResponse.json({
-        success: true,
-        data: page === '1'
-          ? [{ ...wirePayment, id: 8, status: 'Success', allocations: [{ id: 8, order_id: 88, allocated_amount: '50000.00' }] }]
-          : [{ ...wirePayment, id: 9, status: 'Success', allocations: [{ id: 9, order_id: 42, allocated_amount: '85000.00' }] }],
-        meta: { page: Number(page), size: 100, total: 2, totalPages: 2 },
-        trace_id: 't-1',
-      });
-    }));
-
-    const results = await listPayments({ branchId: 1, orderId: 42 });
-
-    expect(requestedPages).toEqual(['1', '2']);
-    expect(results.map((result) => result.payment.id)).toEqual([9]);
   });
 });
 

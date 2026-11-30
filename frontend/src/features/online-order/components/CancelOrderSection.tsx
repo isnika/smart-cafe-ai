@@ -18,11 +18,7 @@ type Notice = { tone: 'success' | 'warning'; message: string };
  */
 export function CancelOrderSection({ order }: { order: MyOrderDetail }) {
   const qc = useQueryClient();
-  const payments = useQuery({
-    queryKey: ['payment', 'order', order.branchId, order.id],
-    queryFn: () => paymentApi.listPayments({ branchId: order.branchId, orderId: order.id, size: 100 }),
-    enabled: order.paymentStatus === 'Paid',
-  });
+  const payments = useQuery({ queryKey: ['payment', 'order', order.id], queryFn: () => paymentApi.listPayments({ orderId: order.id }), enabled: order.paymentStatus === 'Paid' });
   const refund = useMutation({ mutationFn: paymentApi.createRefund, onSuccess: () => { setNotice({ tone: 'success', message: 'Đã gửi yêu cầu hoàn tiền. Quán sẽ cập nhật trạng thái xử lý.' }); void qc.invalidateQueries({ queryKey: ['payment'] }); }, onError: (e: unknown) => setInlineError(e instanceof Error ? e.message : 'Không thể gửi yêu cầu hoàn tiền.') });
   const cancel = useCancelOrder(order.id);
   const [open, setOpen] = useState(false);

@@ -41,45 +41,6 @@ const paidOnline = () => db.orders.filter((o) => {
 });
 
 describe('/staff — Dashboard', () => {
-  it('thu ngân có quầy thanh toán cùng tiện ích nhân viên, không vào được hàng đợi chế biến', async () => {
-    loginAs('Staff', { id: 'u-cashier', branchId: 1, roleNameRaw: 'ROLE_CASHIER' });
-    const { router } = renderApp('/staff/queue');
-
-    expect(await screen.findByRole('heading', { name: 'Quầy thu ngân' })).toBeTruthy();
-    expect(await screen.findByRole('region', { name: 'Thu ngân' })).toBeTruthy();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/staff'));
-    expect(screen.queryByRole('heading', { name: 'Hàng đợi pha chế' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Tổng quan ca' })).toBeNull();
-    expect(screen.queryAllByRole('link', { name: 'Thu ngân' }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: 'Hàng đợi pha chế' })).toBeNull();
-    expect(screen.getAllByRole('link', { name: 'Lịch & nghỉ phép' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Check-in QR' }).length).toBeGreaterThan(0);
-  });
-
-  it('pha chế vào thẳng hàng đợi, vẫn có tiện ích nhân viên và không thể mở khu vực thu ngân', async () => {
-    loginAs('Staff', { id: 'u-barista', branchId: 1, roleNameRaw: 'ROLE_BARISTA' });
-    const { router } = renderApp('/staff?tab=cashier');
-
-    expect(await screen.findByRole('heading', { name: 'Hàng đợi pha chế' })).toBeTruthy();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/staff/queue'));
-    expect(screen.queryByRole('region', { name: 'Thu ngân' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Thu ngân' })).toBeNull();
-    expect(screen.queryAllByRole('link', { name: 'Hàng đợi pha chế' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Lịch & nghỉ phép' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Check-in QR' }).length).toBeGreaterThan(0);
-  });
-
-  it('thu ngân và pha chế đều truy cập được màn lịch ca và nghỉ phép', async () => {
-    loginAs('Staff', { id: 'u-cashier', branchId: 1, roleNameRaw: 'ROLE_CASHIER' });
-    renderApp('/staff/leave');
-    expect(await screen.findByRole('heading', { name: 'Lịch làm việc & nghỉ phép' })).toBeTruthy();
-
-    cleanup();
-    loginAs('Staff', { id: 'u-barista', branchId: 1, roleNameRaw: 'ROLE_BARISTA' });
-    renderApp('/staff/leave');
-    expect(await screen.findByRole('heading', { name: 'Lịch làm việc & nghỉ phép' })).toBeTruthy();
-  });
-
   it('Staff mở được Dashboard: thẻ thống kê khớp dữ liệu đơn, mặc định tab Tổng quan', async () => {
     renderApp('/staff');
     const total = await screen.findByRole('group', { name: 'Tổng đơn hôm nay' });
@@ -123,20 +84,6 @@ describe('/staff — Dashboard', () => {
 });
 
 describe('Tab Thu ngân', () => {
-  it('mở ca mới khi chưa có ca hoạt động và đóng ca sau khi kiểm đếm', async () => {
-    await cashierShiftApi.closeCashierShift(1, { closingCash: 300_000 });
-    renderApp('/staff?tab=cashier');
-
-    expect(await screen.findByText('Chưa có ca thu ngân đang mở. Mở ca trước khi thu tiền tại quầy.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Tiền mặt đầu ca'), { target: { value: '150000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Mở ca thu ngân' }));
-    expect(await screen.findByText(/Ca #2 đang mở/)).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Tiền mặt kiểm đếm cuối ca'), { target: { value: '160000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Đóng ca' }));
-    expect(await screen.findByText('Chưa có ca thu ngân đang mở. Mở ca trước khi thu tiền tại quầy.')).toBeTruthy();
-  });
-
   it('phân biệt đơn chờ thu tại quầy và đơn đã trả online, đúng theo dữ liệu', async () => {
     renderApp('/staff?tab=cashier');
     const wait = await screen.findByRole('region', { name: 'Chờ thu tại quầy' });
