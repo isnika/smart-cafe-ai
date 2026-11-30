@@ -67,6 +67,32 @@ const cartSnapshot = (state: CartSnapshot): CartSnapshot => ({
 });
 const ownerKey = (id: string | null) => id === null ? 'guest' : `user:${id}`;
 
+const userCartKey = (id: string) => `smartcafe.user-cart.${id}`;
+
+function saveUserCart(ownerId: string | null, state: Pick<CartSnapshot, 'lines' | 'fulfillmentType' | 'branchId' | 'voucherCode' | 'delivery'>) {
+  if (!ownerId) return;
+  try {
+    sessionStorage.setItem(userCartKey(ownerId), JSON.stringify({
+      lines: state.lines,
+      fulfillmentType: state.fulfillmentType,
+      branchId: state.branchId,
+      voucherCode: state.voucherCode,
+      delivery: state.delivery,
+    }));
+  } catch { /* storage unavailable */ }
+}
+
+function loadUserCart(ownerId: string | null): Partial<CartSnapshot> | null {
+  if (!ownerId) return null;
+  try {
+    const raw = sessionStorage.getItem(userCartKey(ownerId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 // Giỏ Online TÁCH HẲN giỏ Dine-in (store khác, không chung state). Tổng tiền không lưu: suy ra từ `lines` (cart.ts).
 export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
   ownerId: null,
@@ -92,6 +118,9 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
   setBranch: (branchId) => set((state) => {
     if (branchId === state.branchId) return state;
     if (branchId === null) return { branchId, lines: [], fulfillmentType: null, voucherCode: null, delivery: null };
+    if (state.branchId === null) {
+      return { branchId };
+    }
     const savedCarts = { ...state.savedCarts, [ownerKey(state.ownerId)]: cartSnapshot(state) };
     return { ...emptyCart(), ownerId: state.ownerId, syncStatus: 'ready', branchId, savedCarts };
   }),
@@ -128,7 +157,12 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
 
   setVoucher: (voucherCode) => set({ voucherCode }),
   setDelivery: (delivery) => set({ delivery }),
-  clearOrder: () => set({ lines: [], voucherCode: null }),
+  clearOrder: () => set((s) => {
+    if (s.ownerId) {
+      try { sessionStorage.removeItem(userCartKey(s.ownerId)); } catch { /* storage unavailable */ }
+    }
+    return { lines: [], voucherCode: null };
+  }),
 }), {
   // Không chuyển dữ liệu v1: định dạng cũ không ghi chủ sở hữu, có thể là giỏ tài khoản khác.
   name: 'smartcafe.online-cart.v2',
@@ -143,17 +177,33 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
   }) as OnlineCartState,
 }));
 
+useOnlineCartStore.subscribe((state) => {
+  if (state.ownerId) {
+    saveUserCart(state.ownerId, state);
+  }
+});
+
 /** Chuyển quyền sở hữu cục bộ khi phiên thay đổi; không bao giờ chuyển giỏ giữa hai tài khoản. */
 export function changeOnlineCartOwner(ownerId: string | null): void {
   const previous = useOnlineCartStore.getState().ownerId;
   if (previous === ownerId) return;
   if (previous) {
-    try { localStorage.removeItem(`smartcafe.pending-guest-cart.${previous}`); } catch { /* storage unavailable */ }
+    try {
+      localStorage.removeItem(`smartcafe.pending-guest-cart.${previous}`);
+      sessionStorage.removeItem(userCartKey(previous));
+    } catch { /* storage unavailable */ }
   }
   if (previous !== null) {
     const state = useOnlineCartStore.getState();
     const savedCarts = { ...state.savedCarts, [ownerKey(previous)]: cartSnapshot(state) };
-    useOnlineCartStore.setState({ ...emptyCart(), ...(ownerId ? savedCarts[ownerKey(ownerId)] : undefined), savedCarts, ownerId, syncStatus: ownerId ? 'loading' : 'ready' });
+    const userCart = loadUserCart(ownerId);
+    useOnlineCartStore.setState({
+      ...emptyCart(),
+      ...(ownerId ? (savedCarts[ownerKey(ownerId)] ?? (userCart ? { ...emptyCart(), ...userCart } : undefined)) : undefined),
+      savedCarts,
+      ownerId,
+      syncStatus: ownerId ? 'loading' : 'ready'
+    });
   } else {
     if (ownerId) {
       try {
@@ -169,7 +219,8 @@ export function changeOnlineCartOwner(ownerId: string | null): void {
       } catch { /* Keep the current in-memory cart if storage is unavailable. */ }
     }
     const state = useOnlineCartStore.getState();
-    const restored = ownerId ? state.savedCarts[ownerKey(ownerId)] : undefined;
+    const userCart = loadUserCart(ownerId);
+    const restored = ownerId ? (state.savedCarts[ownerKey(ownerId)] ?? (userCart ? { ...emptyCart(), ...userCart } : undefined)) : undefined;
     useOnlineCartStore.setState({ ...(restored ?? {}), ownerId, syncStatus: ownerId ? 'loading' : 'ready' });
   }
 }
