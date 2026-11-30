@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { AlertCircle, Bot, Loader2, Plus, RefreshCw, Send, User, X } from 'lucide-react';
+import { AlertCircle, Bot, Loader2, Plus, RefreshCw, Send, User, UserRound, X } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui';
 import type { ChatMessage } from '@/shared/types';
@@ -18,7 +18,7 @@ export function FloatingChatBox() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const inputLocked = !chat.ready || chat.sending || chat.handler !== 'ai' || chat.creatingNew;
+  const inputLocked = !chat.ready || chat.sending || chat.handler === 'closed' || chat.creatingNew || chat.handingOff;
 
   // Tự cuộn xuống cuối khi có tin mới / đang gõ / đổi trạng thái.
   useEffect(() => {
@@ -63,21 +63,65 @@ export function FloatingChatBox() {
           className="fixed inset-x-0 top-0 z-40 mx-auto flex h-[calc(100dvh-8rem-var(--safe-bottom,0px))] w-full max-w-2xl flex-col overflow-hidden bg-white shadow-modal"
         >
           <header className="flex items-center gap-2 bg-ai-gradient px-3 py-2.5 text-white">
-            <Bot className="size-5 shrink-0" aria-hidden />
+            {chat.handler === 'ai' ? (
+              <Bot className="size-5 shrink-0" aria-hidden />
+            ) : (
+              <UserRound className="size-5 shrink-0" aria-hidden />
+            )}
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-body font-semibold">Trợ lý AI</h2>
-              <p className="truncate text-caption opacity-90">Gợi ý món theo khẩu vị của bạn</p>
+              <h2 className="truncate text-body font-semibold">
+                {chat.handler === 'ai' ? 'Trợ lý AI' : 'Chat với nhân viên'}
+              </h2>
+              <p className="truncate text-caption opacity-90">
+                {chat.handler === 'ai' ? 'Gợi ý món theo khẩu vị của bạn' : 'Hỗ trợ từ nhân viên quán'}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={chat.newChat}
-              disabled={!chat.ready || chat.creatingNew || chat.sending}
-              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Tạo cuộc chat mới"
-              title="Tạo cuộc chat mới"
-            >
-              <Plus className="size-4" aria-hidden /> Mới
-            </button>
+            {chat.handler === 'ai' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={chat.handOffToStaff}
+                  disabled={!chat.ready || chat.sending || chat.creatingNew || chat.handingOff}
+                  className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
+                  aria-label="Chat với nhân viên"
+                  title="Chat với nhân viên"
+                >
+                  <UserRound className="size-4" aria-hidden /> Nhân viên
+                </button>
+                <button
+                  type="button"
+                  onClick={chat.newChat}
+                  disabled={!chat.ready || chat.creatingNew || chat.sending || chat.handingOff}
+                  className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
+                  aria-label="Tạo cuộc chat mới"
+                  title="Tạo cuộc chat mới"
+                >
+                  <Plus className="size-4" aria-hidden /> Mới
+                </button>
+              </>
+            ) : chat.handler !== 'closed' ? (
+              <button
+                type="button"
+                onClick={chat.newChat}
+                disabled={!chat.ready || chat.creatingNew || chat.sending || chat.handingOff}
+                className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label="Quay lại phiên chat với AI"
+                title="Quay lại phiên chat với AI"
+              >
+                <Bot className="size-4" aria-hidden /> Quay lại AI
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={chat.newChat}
+                disabled={!chat.ready || chat.creatingNew || chat.sending}
+                className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label="Tạo cuộc chat mới"
+                title="Tạo cuộc chat mới"
+              >
+                <Plus className="size-4" aria-hidden /> Mới
+              </button>
+            )}
           </header>
 
           <div
@@ -105,7 +149,7 @@ export function FloatingChatBox() {
               </div>
             )}
 
-            {chat.ready && chat.handler !== 'ai' && (
+            {chat.ready && (chat.handler === 'staff' || chat.handler === 'closed') && (
               <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-body text-amber-900">
                 {chat.handler === 'closed'
                   ? 'Cuộc chat này đã kết thúc. Bạn có thể bấm “Mới” để bắt đầu lại.'
@@ -113,7 +157,30 @@ export function FloatingChatBox() {
               </p>
             )}
 
-            {chat.ready && chat.messages.length === 0 && (
+            {chat.handOffError && (
+              <div role="alert" className="flex items-center justify-between gap-2 rounded-md bg-error-soft p-2.5 text-body text-error-strong">
+                <span className="flex items-center gap-1.5">
+                  <AlertCircle className="size-4 shrink-0" aria-hidden /> Chưa thể kết nối với nhân viên.
+                </span>
+                <Button size="sm" variant="outline" onClick={chat.handOffToStaff} leftIcon={<RefreshCw className="size-4" aria-hidden />}>
+                  Thử lại
+                </Button>
+              </div>
+            )}
+
+            {chat.ready && chat.handler !== 'ai' && chat.handler !== 'closed' && (
+              <div className="flex items-start gap-2">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary-700 text-white" aria-hidden>
+                  <UserRound className="size-4" />
+                </span>
+                <p className="max-w-[85%] rounded-lg rounded-tl-sm border border-secondary-200 bg-secondary-50 px-3 py-2 text-body text-gray-800">
+                  <span className="mb-0.5 block text-caption font-semibold text-secondary-700">Nhân viên</span>
+                  Nhân viên có thể phản hồi chậm hơn khi quán đông. Trong lúc chờ, bạn có thể quay lại hỏi Trợ lý AI Smart Cafe bất cứ lúc nào.
+                </p>
+              </div>
+            )}
+
+            {chat.ready && chat.handler === 'ai' && chat.messages.length === 0 && (
               <div className="flex flex-col gap-3 py-2">
                 <div className="flex items-start gap-2">
                   <BotAvatar />
@@ -182,7 +249,7 @@ export function FloatingChatBox() {
               maxLength={MAX_MESSAGE_LENGTH}
               disabled={inputLocked}
               aria-label="Nhập tin nhắn"
-              placeholder="Nhắn cho trợ lý AI…"
+              placeholder={chat.handler === 'ai' ? 'Nhắn cho trợ lý AI…' : 'Nhắn cho nhân viên…'}
               onChange={(e) => {
                 setDraft(e.target.value);
                 resizeInput(e.target);

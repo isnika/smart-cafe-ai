@@ -24,12 +24,18 @@ interface WireSession {
   branch_id?: number | null;
 }
 
+const rawRoleName = (value: unknown): string | undefined => {
+  const name = typeof value === 'string'
+    ? value
+    : (value as { name?: string; roleName?: string; role_name?: string } | null | undefined)?.name
+      ?? (value as { roleName?: string; role_name?: string } | null | undefined)?.roleName
+      ?? (value as { role_name?: string } | null | undefined)?.role_name;
+  return typeof name === 'string' && name.trim() ? name.trim() : undefined;
+};
+
 const roleOf = (r: unknown): RoleName | undefined => {
-  const name = typeof r === 'string'
-    ? r
-    : (r as { name?: string; roleName?: string; role_name?: string } | null | undefined)?.name
-      ?? (r as { roleName?: string; role_name?: string } | null | undefined)?.roleName
-      ?? (r as { role_name?: string } | null | undefined)?.role_name;
+  if (Array.isArray(r)) return r.map(roleOf).find((role) => role !== undefined);
+  const name = rawRoleName(r);
   if (!name) return undefined;
   const key = name.trim().replace(/[\s_-]+/g, '').toLowerCase().replace(/^role/, '');
   const aliases: Record<string, RoleName> = {
@@ -75,6 +81,19 @@ function roleFromAccessToken(token: string): RoleName | undefined {
     : undefined;
 }
 
+function rawRoleFromAccessToken(token: string): string | undefined {
+  const payload = accessTokenPayload(token);
+  if (!payload) return undefined;
+  const direct = [payload.roleName, payload.role_name, payload.role]
+    .map(rawRoleName)
+    .find((name) => name && roleOf(name));
+  if (direct) return direct;
+  return [payload.authorities, payload.roles]
+    .flatMap((roles) => Array.isArray(roles) ? roles : [roles])
+    .map(rawRoleName)
+    .find((name) => name && roleOf(name));
+}
+
 function branchIdFromAccessToken(token: string): number | null | undefined {
   const payload = accessTokenPayload(token);
   return payload ? branchIdFrom(payload.branchId, payload.branch_id) : undefined;
@@ -83,19 +102,17 @@ function branchIdFromAccessToken(token: string): number | null | undefined {
 /** Chuẩn hoá UserResponse của backend để mọi consumer dùng cùng roleName camelCase. */
 export function toUser(wire: WireUser): User {
   const roleName = roleFromUser(wire);
-  const roleNameRaw = wire.roleName ?? wire.role_name ?? (
-    typeof wire.role === 'string' ? wire.role : wire.role?.name
-  );
+  const roleNameRaw = rawRoleName(wire.roleName) ?? rawRoleName(wire.role_name) ?? rawRoleName(wire.role);
   const user = { ...wire } as User;
   delete (user as User & { role_name?: string }).role_name;
   delete (user as User & { role?: string | { id?: number; name?: string } | null }).role;
   delete (user as User & { branch_id?: number | null }).branch_id;
+  if (roleNameRaw) user.roleNameRaw = roleNameRaw;
+  else delete user.roleNameRaw;
   const branchId = branchIdFrom(wire.branchId, wire.branch_id);
   if (branchId !== undefined) user.branchId = branchId;
   if (roleName) user.roleName = roleName;
   else delete user.roleName;
-  if (typeof roleNameRaw === 'string' && roleNameRaw.trim()) user.roleNameRaw = roleNameRaw.trim();
-  else delete user.roleNameRaw;
   return user;
 }
 
@@ -105,20 +122,16 @@ export function toAuthSession(w: WireSession): AuthSession {
   const roleName = roleFromUser(user) ?? roleOf(w.roleName) ?? roleOf(w.role_name) ?? roleOf(w.role) ?? roleFromAccessToken(w.accessToken);
   if (!roleName) throw new Error('API đăng nhập không trả về vai trò hợp lệ trong user.role_name');
   user.roleName = roleName;
-  const roleNameRaw = w.role_name
-    ?? w.user.role_name
-    ?? w.roleName
-    ?? w.user.roleName
-    ?? (typeof w.role === 'string' ? w.role : w.role?.name)
-    ?? (typeof w.user.role === 'string' ? w.user.role : w.user.role?.name);
-  if (typeof roleNameRaw === 'string' && roleNameRaw.trim()) user.roleNameRaw = roleNameRaw.trim();
+  user.roleNameRaw ??= rawRoleName(w.roleName)
+    ?? rawRoleName(w.role_name)
+    ?? rawRoleName(w.role)
+    ?? rawRoleFromAccessToken(w.accessToken);
   const responseBranchId = branchIdFrom(w.branchId, w.branch_id, w.user.branchId, w.user.branch_id);
   return {
     accessToken: w.accessToken,
     refreshToken: w.refreshToken ?? null,
     user,
     roleName,
-    roleNameRaw: typeof roleNameRaw === 'string' ? roleNameRaw.trim() : undefined,
     branchId: responseBranchId !== undefined ? responseBranchId : branchIdFromAccessToken(w.accessToken) ?? null,
   };
 }
@@ -170,17 +183,9 @@ export const uploadAvatar = async (file: File): Promise<string> => {
   return result.avatar;
 };
 export const requestPhoneChangeOtp = (newPhone: string) =>
-  http.post<string>('/users/me/contact/otp', { phone: newPhone }, { snake: true });
-export const updatePhoneWithOtp = async (input: {
-  newPhone: string;
-  otpCode: string;
-  currentPhone?: string | null;
-}) => {
-  const body = input.currentPhone
-    ? { phone: input.currentPhone, newPhone: input.newPhone, otpCode: input.otpCode }
-    : { phone: input.newPhone, otpCode: input.otpCode };
-  return toUser(await http.put<WireUser>('/users/me/contact', body, { snake: true }));
-};
+  http.post<string>('/users/me/contact/otp', { newPhone }, { snake: true });
+export const updatePhoneWithOtp = async (newPhone: string, otpCode: string) =>
+  toUser(await http.put<WireUser>('/users/me/contact', { newPhone, otpCode }, { snake: true }));
 export const changePassword = (input: { currentPassword: string; newPassword: string }) =>
   http.put<string>('/auth/change-password', input, { snake: true });
 export const listRoles = () => http.get<Role[]>('/admin/roles');

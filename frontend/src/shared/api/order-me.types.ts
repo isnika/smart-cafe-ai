@@ -133,6 +133,11 @@ export interface CancelMyOrderInput {
   version: number;
 }
 
+/** Khách xác nhận đã nhận hàng khi đơn đang ở trạng thái Shipping. */
+export interface ConfirmMyOrderReceivedInput {
+  version: number;
+}
+
 /** Response RÚT GỌN của PATCH /orders/{id}/status (không phải OrderDetail → refetch để có dữ liệu đầy đủ). */
 export interface OrderStatusChangeResult {
   id: number;

@@ -10,7 +10,6 @@ import { FormAlert } from "../components/FormAlert";
 import { PasswordInput } from "../components/PasswordInput";
 import { PasswordStrength } from "../components/PasswordStrength";
 import { validateConfirm, validateNewPassword } from "../validators";
-import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 
 const REDIRECT_DELAY_MS = 1500;
 
@@ -25,20 +24,6 @@ export default function ResetPasswordPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
-  const [passwordTouched, setPasswordTouched] = useState(false);
-  const [confirmTouched, setConfirmTouched] = useState(false);
-  const [passwordBlurred, setPasswordBlurred] = useState(false);
-  const [confirmBlurred, setConfirmBlurred] = useState(false);
-  const passwordError = useFieldErrorOnBlur(
-    password,
-    validateNewPassword,
-    { touched: passwordTouched, blurred: passwordBlurred },
-  );
-  const confirmError = useFieldErrorOnBlur(
-    confirm,
-    (value) => validateConfirm(password, value),
-    { context: password, touched: confirmTouched, blurred: confirmBlurred },
-  );
 
   // Hiện banner thành công một nhịp rồi chuyển về /login.
   // Chỉ xoá recovery store lúc chuyển trang, nếu không guard bên dưới sẽ đá về /forgot-password trước.
@@ -94,18 +79,11 @@ export default function ResetPasswordPage() {
             autoComplete="new-password"
             disabled={done}
             value={password}
-            onFocus={() => setPasswordBlurred(false)}
             onChange={(e) => {
               setPassword(e.target.value);
-              setPasswordTouched(true);
-              setPasswordBlurred(false);
               if (errors.password) setErrors((p) => ({ ...p, password: undefined }));
             }}
-            onBlur={() => {
-              setPasswordTouched(true);
-              setPasswordBlurred(true);
-            }}
-            error={passwordError ?? errors.password}
+            error={errors.password}
           />
           <PasswordStrength value={password} />
         </div>
@@ -116,18 +94,11 @@ export default function ResetPasswordPage() {
           autoComplete="new-password"
           disabled={done}
           value={confirm}
-          onFocus={() => setConfirmBlurred(false)}
           onChange={(e) => {
             setConfirm(e.target.value);
-            setConfirmTouched(true);
-            setConfirmBlurred(false);
             if (errors.confirm) setErrors((p) => ({ ...p, confirm: undefined }));
           }}
-          onBlur={() => {
-            setConfirmTouched(true);
-            setConfirmBlurred(true);
-          }}
-          error={confirmError ?? errors.confirm}
+          error={errors.confirm}
         />
 
         {formError && <FormAlert>{formError}</FormAlert>}

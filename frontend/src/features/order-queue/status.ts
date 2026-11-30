@@ -20,8 +20,10 @@ export const FULFILLMENT_LABEL: Record<FulfillmentType, string> = {
   Pickup: 'Mang đi',
 };
 
-/** Các cột Kanban theo thứ tự xử lý. */
-export const QUEUE_COLUMNS = ['Pending', 'Confirmed', 'Preparing', 'Ready'] as const satisfies readonly OrderStatus[];
+/** Phân công các bước phục vụ và pha chế riêng trong Kanban. */
+export const WAITER_QUEUE_COLUMNS = ['Pending', 'Ready', 'Shipping', 'Served'] as const satisfies readonly OrderStatus[];
+export const BARISTA_QUEUE_COLUMNS = ['Confirmed', 'Preparing'] as const satisfies readonly OrderStatus[];
+export const QUEUE_COLUMNS = [...WAITER_QUEUE_COLUMNS, ...BARISTA_QUEUE_COLUMNS] as const;
 export type QueueStatus = (typeof QUEUE_COLUMNS)[number];
 
 export const COLUMN_STYLE: Record<QueueStatus, { head: string; dot: string }> = {
@@ -29,6 +31,8 @@ export const COLUMN_STYLE: Record<QueueStatus, { head: string; dot: string }> = 
   Confirmed: { head: 'bg-ai-from/10 text-ai-from', dot: 'bg-ai-from' },
   Preparing: { head: 'bg-accent-50 text-accent-700', dot: 'bg-accent-500' },
   Ready: { head: 'bg-success-soft text-success-strong', dot: 'bg-success' },
+  Shipping: { head: 'bg-info-soft text-info-strong', dot: 'bg-info' },
+  Served: { head: 'bg-success-soft text-success-strong', dot: 'bg-success' },
 };
 
 /** Nhãn nút "bước tiếp theo" theo loại đơn; chỉ khai báo các bước thực sự tồn tại trong ORDER_TRANSITIONS. */

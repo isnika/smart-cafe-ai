@@ -13,7 +13,6 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
 
@@ -73,24 +72,16 @@ public class AiServiceClient {
      * 3. POST /api/recommendation
      */
     public RecommendationResponse recommend(RecommendationRequest request, String authorization, Integer branchId) {
-        try {
-            var spec = restClient.post()
-                    .uri("/api/recommendation")
-                    .body(request);
-            if (authorization != null && !authorization.isBlank()) {
-                spec.header(HttpHeaders.AUTHORIZATION, authorization);
-            }
-            if (branchId != null) {
-                spec.header("X-Branch-Id", String.valueOf(branchId));
-            }
-            return spec.retrieve().body(RecommendationResponse.class);
-        } catch (RestClientResponseException ex) {
-            if (ex.getStatusCode().value() == 422) {
-                log.warn("AI recommendation validation failed: status={}, body={}",
-                        ex.getStatusCode().value(), ex.getResponseBodyAsString());
-            }
-            throw ex;
+        var spec = restClient.post()
+                .uri("/api/recommendation")
+                .body(request);
+        if (authorization != null && !authorization.isBlank()) {
+            spec.header(HttpHeaders.AUTHORIZATION, authorization);
         }
+        if (branchId != null) {
+            spec.header("X-Branch-Id", String.valueOf(branchId));
+        }
+        return spec.retrieve().body(RecommendationResponse.class);
     }
 
     /**

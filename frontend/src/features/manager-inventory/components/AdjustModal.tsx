@@ -29,8 +29,6 @@ export function AdjustModal({ branchId, item, onClose }: Props) {
   } = useForm<AdjustFormValues>({
     resolver: zodResolver(schema),
     defaultValues: { transactionType: 'Adjustment', reason: '' },
-    mode: 'onBlur',
-    reValidateMode: 'onBlur',
   });
 
   const type = useWatch({ control, name: 'transactionType' });

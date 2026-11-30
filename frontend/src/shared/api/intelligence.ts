@@ -41,8 +41,7 @@ export interface ChatCompletionResponse {
 export interface AIRecommendationRequest {
   mode: 'personalized' | 'similar';
   productId?: number;
-  topK?: number;
-  discovery?: boolean;
+  topK: number;
 }
 
 export interface AIRecommendationItem {
@@ -126,21 +125,16 @@ export async function completeChat(input: ChatCompletionRequest, branchId: numbe
 
 /** Cá nhân hoá theo JWT hiện tại; không nhận userId từ trình duyệt. */
 export async function getRecommendations(input: AIRecommendationRequest, branchId: number) {
-  const normalizedInput: AIRecommendationRequest = {
-    ...input,
-    discovery: input.discovery ?? false,
-    topK: input.topK ?? 5,
-  };
   const options = {
     headers: { 'X-Branch-Id': String(branchId) },
     snake: true,
   };
   let payload: unknown;
   try {
-    payload = await http.post<unknown>(`${AI}/recommendation`, normalizedInput, options);
+    payload = await http.post<unknown>(`${AI}/recommendation`, input, options);
   } catch (error) {
     if (!canFallbackToAiService(error)) throw error;
-    payload = await http.post<unknown>(`${AI_DIRECT}/api/recommendation`, normalizedInput, { ...options, baseUrl: '' });
+    payload = await http.post<unknown>(`${AI_DIRECT}/api/recommendation`, input, { ...options, baseUrl: '' });
   }
   return decodeAiResponse<AIRecommendationResponse>(payload);
 }

@@ -20,7 +20,6 @@ import {
   PAYMENT_STATUS_LABEL,
 } from "../model";
 import { InvoicePanel } from "./InvoicePanel";
-import { useFieldErrorOnBlur } from "@/shared/hooks/useFieldErrorOnBlur";
 
 const dateTime = (iso: string) => {
   const d = parseUtc(iso);
@@ -192,21 +191,7 @@ function BillBody({
     buyerTaxCode: "",
     buyerAddress: "",
   });
-  const [buyerNameEdited, setBuyerNameEdited] = useState(false);
-  const [buyerNameBlurred, setBuyerNameBlurred] = useState(false);
-  const [buyerEmailEdited, setBuyerEmailEdited] = useState(false);
-  const [buyerEmailBlurred, setBuyerEmailBlurred] = useState(false);
   const [showInvoice, setShowInvoice] = useState(false);
-  const buyerEmailError = useFieldErrorOnBlur(
-    buyer.email,
-    (value) => isValidOptionalEmail(value) ? undefined : "Email không đúng định dạng.",
-    { touched: buyerEmailEdited, blurred: buyerEmailBlurred },
-  );
-  const buyerNameError = useFieldErrorOnBlur(
-    buyer.buyerName,
-    (value) => value.trim() ? undefined : "Vui lòng nhập tên người mua.",
-    { touched: buyerNameEdited, blurred: buyerNameBlurred },
-  );
   const submitting = useRef(false); // chặn double-click kể cả khi 2 click đến trước lần render kế tiếp
   const mutation = useCollectCash(order);
 
@@ -226,17 +211,8 @@ function BillBody({
   const customer =
     order.fulfillmentType === "Delivery" ? order.deliveryName : null;
   const setB =
-    (k: keyof typeof buyer) => (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (k === "buyerName") {
-        setBuyerNameEdited(true);
-        setBuyerNameBlurred(false);
-      }
-      if (k === "email") {
-        setBuyerEmailEdited(true);
-        setBuyerEmailBlurred(false);
-      }
+    (k: keyof typeof buyer) => (e: React.ChangeEvent<HTMLInputElement>) =>
       setBuyer((b) => ({ ...b, [k]: e.target.value }));
-    };
 
   if (showInvoice)
     return (
@@ -444,22 +420,10 @@ function BillBody({
                     id="buyer-name"
                     value={buyer.buyerName}
                     onChange={setB("buyerName")}
-                    onFocus={() => setBuyerNameBlurred(false)}
-                    onBlur={() => {
-                      setBuyerNameEdited(true);
-                      setBuyerNameBlurred(true);
-                    }}
                     disabled={mutation.isPending}
                     autoComplete="off"
-                    aria-invalid={!!buyerNameError || undefined}
-                    aria-describedby={buyerNameError ? "buyer-name-error" : undefined}
-                    className={`${field} ${buyerNameError ? "border-error focus:border-error focus:ring-error-soft" : ""}`}
+                    className={field}
                   />
-                  {buyerNameError && (
-                    <p id="buyer-name-error" role="alert" className="text-caption text-error-strong">
-                      {buyerNameError}
-                    </p>
-                  )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label
@@ -473,22 +437,11 @@ function BillBody({
                     type="email"
                     value={buyer.email}
                     onChange={setB("email")}
-                    onFocus={() => setBuyerEmailBlurred(false)}
-                    onBlur={() => {
-                      setBuyerEmailEdited(true);
-                      setBuyerEmailBlurred(true);
-                    }}
                     disabled={mutation.isPending}
                     autoComplete="off"
-                    aria-invalid={!!buyerEmailError || undefined}
-                    aria-describedby={buyerEmailError ? "buyer-email-error" : undefined}
-                    className={`${field} ${buyerEmailError ? "border-error focus:border-error focus:ring-error-soft" : ""}`}
+                    aria-invalid={!isValidOptionalEmail(buyer.email)}
+                    className={field}
                   />
-                  {buyerEmailError && (
-                    <p id="buyer-email-error" role="alert" className="text-caption text-error-strong">
-                      {buyerEmailError}
-                    </p>
-                  )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label

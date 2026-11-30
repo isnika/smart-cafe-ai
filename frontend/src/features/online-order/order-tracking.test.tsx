@@ -143,6 +143,38 @@ describe('thông tin đơn', () => {
 });
 
 describe('các trạng thái', () => {
+  it('Shipping: khách xác nhận đã nhận hàng bằng nút và PATCH trạng thái Completed', async () => {
+    let patched = false;
+    mockApi(wireOrder({ status: 'Shipping', version: 7, payment_status: 'Unpaid' }), [
+      h('Pending', '2026-11-07T03:30:00Z'),
+      h('Shipping', '2026-11-07T03:55:00Z'),
+    ]);
+    server.use(
+      mswHttp.patch(U('/orders/42/status'), async ({ request }) => {
+        const body = await request.json();
+        expect(body).toEqual({ status: 'Completed', version: 7 });
+        patched = true;
+        return envelope({
+          id: 42,
+          order_code: 'ORD-0042',
+          status: 'Completed',
+          payment_status: 'Unpaid',
+          cancel_reason: null,
+          cancelled_by: null,
+          cancelled_at: null,
+          completed_at: '2026-11-07T04:20:00Z',
+          version: 8,
+          updated_at: '2026-11-07T04:20:00Z',
+        });
+      }),
+    );
+
+    mount();
+    const button = await screen.findByRole('button', { name: 'ĐÃ NHẬN ĐƯỢC HÀNG' });
+    fireEvent.click(button);
+    await waitFor(() => expect(patched).toBe(true));
+  });
+
   it('Pending_Payment: chờ thanh toán, hiện hạn thanh toán, timeline chỉ có đúng 1 dòng thật', async () => {
     mockApi(
       wireOrder({ status: 'Pending_Payment', payment_status: 'Unpaid', expires_at: '2026-11-07T03:45:00Z' }),

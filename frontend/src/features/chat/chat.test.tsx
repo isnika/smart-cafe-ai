@@ -88,6 +88,26 @@ describe('FloatingChatBox', () => {
     expect(calls[1].body.content).toBe('Còn món nào không caffeine?');
   });
 
+  it('chuyển sang nhân viên, cho gửi tin nhắn và quay lại bằng một phiên AI riêng', async () => {
+    await openPanel();
+    const storedSessionKey = Object.keys(localStorage).find((key) => key.startsWith('smartcafe.chat.session.'));
+    expect(storedSessionKey).toBeTruthy();
+    const aiSessionId = Number(localStorage.getItem(storedSessionKey!));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chat với nhân viên' }));
+    expect(await within(log()).findByText(/Nhân viên có thể phản hồi chậm hơn khi quán đông/)).toBeTruthy();
+
+    type('Tôi muốn hỏi về đơn hàng');
+    pressEnter();
+    expect(await within(log()).findByText('Tôi muốn hỏi về đơn hàng')).toBeTruthy();
+    expect(within(log()).queryByText(/Mình có thể gợi ý/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại phiên chat với AI' }));
+    expect(await within(log()).findByText(/Mình là trợ lý AI của quán/)).toBeTruthy();
+    const newSessionId = Number(localStorage.getItem(storedSessionKey!));
+    expect(newSessionId).not.toBe(aiSessionId);
+  });
+
   it('giữ fallback /chat legacy cho client cũ', async () => {
     server.use(
       http.post(url('/chat'), () => HttpResponse.json({ message: 'Not Found' }, { status: 404 }), { once: true }),

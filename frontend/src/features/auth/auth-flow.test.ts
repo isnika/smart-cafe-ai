@@ -186,6 +186,47 @@ describe('phiên: me, refresh xoay token, logout', () => {
     expect(useAuthStore.getState().branchId).toBe(7);
   });
 
+  it('giữ role_name chuyên biệt từ Identity để sidebar nhận diện đúng thu ngân', async () => {
+    server.use(http.post(url('/auth/login'), () => HttpResponse.json({
+      success: true,
+      data: {
+        access_token: 'cashier-token',
+        refresh_token: 'cashier-refresh',
+        user: {
+          id: 'api-cashier', full_name: 'Thu ngân', email: 'cashier@smartcafe.vn',
+          role_id: 2, role_name: 'ROLE_CASHIER', branch_id: 7, status: 'Active',
+          created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    })));
+
+    const session = await identityApi.login({ identifier: 'cashier@smartcafe.vn', password: '123456' });
+    expect(session.roleName).toBe('Staff');
+    expect(session.user.roleNameRaw).toBe('ROLE_CASHIER');
+    useAuthStore.getState().applySession(session);
+    expect(useAuthStore.getState().user?.roleNameRaw).toBe('ROLE_CASHIER');
+  });
+
+  it('giữ role chuyên biệt trong mảng roles của access token', async () => {
+    const payload = btoa(JSON.stringify({ roles: ['ROLE_BARISTA'] })).replace(/=/g, '');
+    server.use(http.post(url('/auth/login'), () => HttpResponse.json({
+      success: true,
+      data: {
+        access_token: `header.${payload}.signature`,
+        refresh_token: 'barista-refresh',
+        user: {
+          id: 'api-barista', full_name: 'Pha chế', email: 'barista@smartcafe.vn',
+          role_id: 2, status: 'Active',
+          created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    })));
+
+    const session = await identityApi.login({ identifier: 'barista@smartcafe.vn', password: '123456' });
+    expect(session.roleName).toBe('Staff');
+    expect(session.user.roleNameRaw).toBe('ROLE_BARISTA');
+  });
+
   it('lấy branch_id từ access token khi AuthResponse không có branch_id', async () => {
     const payload = btoa(JSON.stringify({ sub: 'api-manager', role: 'ROLE_MANAGER', branch_id: 8 })).replace(/=/g, '');
     server.use(http.post(url('/auth/login'), () => HttpResponse.json({
