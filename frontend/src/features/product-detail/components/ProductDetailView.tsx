@@ -29,7 +29,7 @@ import {
 function ProductImage({ src, alt }: { src?: string | null; alt: string }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="aspect-[3/2] w-full bg-primary-100">
+    <div className="product-detail-image aspect-[3/2] w-full bg-primary-100">
       {src && !failed ? (
         <img src={src} alt={alt} onError={() => setFailed(true)} className="size-full object-cover" />
       ) : (
@@ -89,10 +89,10 @@ export function ProductDetailView({ detail, categoryName }: Props) {
 
   return (
     <>
-      <div className="pb-56">
+      <div className="customer-product-detail pb-56">
         <ProductImage key={detail.image ?? "none"} src={detail.image} alt={detail.name} />
 
-        <div className="space-y-5 px-4 pt-4">
+        <div className="product-detail-options space-y-5 px-4 pt-4">
           <section aria-labelledby="product-name">
             {categoryName && <p className="text-caption text-gray-500">{categoryName}</p>}
             <div className="flex items-start justify-between gap-3">
@@ -176,14 +176,14 @@ export function ProductDetailView({ detail, categoryName }: Props) {
           ))}
         </div>
 
-        <div className="px-4 pt-6"><ProductReviews productId={detail.id} /></div>
-        <div className="px-4 pt-6">
+        <div className="product-detail-reviews px-4 pt-6"><ProductReviews productId={detail.id} /></div>
+        <div className="product-detail-recommendations px-4 pt-6">
           <RecommendationSection variant="detail" excludeProductId={detail.id} />
         </div>
 
       </div>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+var(--safe-bottom,0px))] z-20 mx-auto max-w-2xl border-t border-primary-100 bg-white px-4 py-3">
+      <div className="sticky-action-bar fixed inset-x-0 bottom-[calc(3.5rem+var(--safe-bottom,0px))] z-20 mx-auto max-w-2xl border-t border-primary-100 bg-white px-4 py-3">
         {fulfillment === null && !soldOut && (
           <p className="mb-2 text-caption text-gray-600">
             Bạn có thể chọn giao hàng hoặc mang đi sau khi thêm món vào giỏ.

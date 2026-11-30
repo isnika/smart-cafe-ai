@@ -31,7 +31,7 @@ export default function DineInCartPage() {
   const hasTable = sessionId !== null && tableCode;
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page dine-in-cart-page min-h-screen bg-primary-50">
       <PageHeader title="Giỏ hàng của bạn" />
 
       {lines.length === 0 ? (
@@ -51,7 +51,7 @@ export default function DineInCartPage() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-5 px-4 pb-40 pt-4">
+        <div className="dine-in-cart-content space-y-5 px-4 pb-40 pt-4">
           <div className="inline-flex items-center gap-2 rounded-full bg-primary-100 px-3 py-1.5 text-body font-medium text-primary-800">
             <UtensilsCrossed className="size-4" aria-hidden />
             Tại quán{tableCode ? ` · ${tableCode}` : ""}

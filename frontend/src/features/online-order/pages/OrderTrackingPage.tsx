@@ -45,7 +45,7 @@ export default function OrderTrackingPage() {
   });
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page customer-tracking-page min-h-screen bg-primary-50">
       <PageHeader title="Theo dõi đơn hàng" back={PATHS.home} />
 
       {t.isLoading && (
@@ -69,7 +69,7 @@ export default function OrderTrackingPage() {
       )}
 
       {order && (
-        <div className="space-y-4 px-4 pb-28 pt-4">
+        <div className="customer-tracking-content space-y-4 px-4 pb-28 pt-4">
           <section className="rounded-lg border border-primary-100 bg-white p-4">
             <div className="flex items-start justify-between gap-3">
               <div>

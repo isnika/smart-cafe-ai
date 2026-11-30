@@ -88,7 +88,7 @@ export default function OnlineCheckoutPage() {
   // Đơn đã tạo nhưng chưa khởi tạo được thanh toán: giỏ cục bộ đã dọn, vẫn giữ trang để khách bấm "Thử lại".
   if ((lines.length === 0 || fulfillmentType === null) && !pendingOrder) {
     return (
-      <div className="min-h-screen bg-primary-50">
+      <div className="customer-page customer-checkout-page min-h-screen bg-primary-50">
         <PageHeader title="Xác nhận đơn hàng" back={PATHS.cart} />
         <div className="flex flex-col items-center gap-3 px-6 py-20 text-center">
           <h2 className="text-h4">Chưa có món để đặt</h2>
@@ -102,12 +102,12 @@ export default function OnlineCheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page customer-checkout-page min-h-screen bg-primary-50">
       <PageHeader title="Xác nhận đơn hàng" back>
         {fulfillmentType && <FulfillmentBadge type={fulfillmentType} />}
       </PageHeader>
 
-      <div className="space-y-5 px-4 pb-44 pt-4">
+      <div className="customer-checkout-content space-y-5 px-4 pb-44 pt-4">
         <section aria-labelledby="receive-title">
           <h2 id="receive-title" className="mb-2 text-body-lg font-semibold">
             {isDelivery ? 'Địa chỉ giao hàng' : 'Nhận tại quán'}

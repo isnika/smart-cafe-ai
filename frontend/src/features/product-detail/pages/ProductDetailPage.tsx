@@ -10,7 +10,7 @@ import { useProduct } from "../hooks/useProduct";
 import { parseProductId } from "../model";
 
 const Shell = ({ children }: { children: ReactNode }) => (
-  <div className="min-h-screen bg-primary-50">
+  <div className="customer-page customer-product-page min-h-screen bg-primary-50">
     <PageHeader title="Chi tiết món" back={PATHS.menu} />
     {children}
   </div>

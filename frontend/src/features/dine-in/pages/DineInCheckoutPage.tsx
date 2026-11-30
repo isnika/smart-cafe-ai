@@ -60,7 +60,7 @@ export default function DineInCheckoutPage() {
 
   if (lines.length === 0 || sessionId === null) {
     return (
-      <div className="min-h-screen bg-primary-50">
+      <div className="customer-page dine-in-checkout-page min-h-screen bg-primary-50">
         <PageHeader title="Xác nhận đặt món" back={PATHS.cart} />
         <div className="flex flex-col items-center gap-3 px-6 py-20 text-center">
           <h2 className="text-h4">Chưa có món để đặt</h2>
@@ -77,10 +77,10 @@ export default function DineInCheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page dine-in-checkout-page min-h-screen bg-primary-50">
       <PageHeader title="Xác nhận đặt món" back />
 
-      <div className="space-y-5 px-4 pb-44 pt-4">
+      <div className="dine-in-checkout-content space-y-5 px-4 pb-44 pt-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-h4 text-primary-700">
             <UtensilsCrossed className="size-5" aria-hidden />

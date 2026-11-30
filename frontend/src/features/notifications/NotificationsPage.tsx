@@ -47,9 +47,9 @@ export default function NotificationsPage() {
   const busy = read.isPending || readAll.isPending;
   const totalPages = Math.ceil((list.data?.total ?? 0) / PAGE_SIZE);
 
-  return <div className="min-h-screen bg-primary-50">
+  return <div className="customer-page customer-notifications-page min-h-screen bg-primary-50">
     <PageHeader title="Thông báo" back={PATHS.home} />
-    <div className="space-y-4 px-4 py-4">
+    <div className="customer-notifications-content space-y-4 px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="font-heading text-body-lg font-semibold text-gray-900">Thông báo của bạn</h2>
           <p className="mt-1 text-caption text-gray-500">Theo dõi cập nhật mới nhất từ Smart Cafe.</p></div>

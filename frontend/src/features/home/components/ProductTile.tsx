@@ -10,7 +10,7 @@ import type { MenuProduct } from "@/shared/types";
  */
 export function ProductTile({ product }: { product: MenuProduct }) {
   return (
-    <article className="relative overflow-hidden rounded-xl border border-primary-100 bg-white shadow-card">
+    <article className="product-tile relative overflow-hidden rounded-xl border border-primary-100 bg-white shadow-card">
       <div className="aspect-[4/3] bg-primary-50">
         {product.image ? (
           <img src={product.image} alt={product.name} loading="lazy" className="size-full object-cover" />

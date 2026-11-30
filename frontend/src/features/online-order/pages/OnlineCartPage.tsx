@@ -24,7 +24,7 @@ export default function OnlineCartPage() {
   const userId = useAuthStore((s) => s.user?.id);
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page customer-cart-page min-h-screen bg-primary-50">
       <PageHeader title="Giỏ hàng của bạn" />
       {syncStatus === 'loading' && <p role="status" className="px-4 py-3">Đang tải giỏ hàng của bạn…</p>}
       {syncStatus === 'error' && <p role="alert" className="px-4 py-3 text-error-strong">Không thể hợp nhất giỏ hàng.{' '}
@@ -44,7 +44,7 @@ export default function OnlineCartPage() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-5 px-4 pb-44 pt-4">
+        <div className="customer-cart-content space-y-5 px-4 pb-44 pt-4">
           <ul className="space-y-3" aria-label="Món đã chọn">
             {groupOnlineLines(lines).map((group) => (
               <li key={group.productId} className="rounded-lg border border-primary-100 bg-white p-3">

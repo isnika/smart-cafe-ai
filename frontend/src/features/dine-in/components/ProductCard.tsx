@@ -13,7 +13,7 @@ interface Props {
 export function ProductCard({ product, onAdd, href }: Props) {
   const price = priceLabel(product);
   return (
-    <article className="relative overflow-hidden rounded-lg border border-gray-200 bg-white shadow-card">
+    <article className="product-card relative overflow-hidden rounded-lg border border-gray-200 bg-white shadow-card">
       <div className="aspect-[4/3] bg-primary-50">
         {product.image ? (
           <img src={product.image} alt={product.name} loading="lazy" className="size-full object-cover" />

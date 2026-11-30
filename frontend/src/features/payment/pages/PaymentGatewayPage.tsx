@@ -21,9 +21,9 @@ const positiveInt = (raw: string | null | undefined): number | null => {
 
 function Shell({ title = "Cổng thanh toán", children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="mx-auto min-h-screen max-w-2xl bg-primary-50 pb-10">
+    <div className="customer-page payment-page mx-auto min-h-screen max-w-2xl bg-primary-50 pb-10">
       <PageHeader title={title} />
-      <div className="space-y-4 px-4 pt-6 text-center">{children}</div>
+      <div className="payment-content space-y-4 px-4 pt-6 text-center">{children}</div>
     </div>
   );
 }

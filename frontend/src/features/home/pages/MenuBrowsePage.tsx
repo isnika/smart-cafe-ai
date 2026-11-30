@@ -45,9 +45,9 @@ export default function MenuBrowsePage() {
   };
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page customer-menu-page min-h-screen bg-primary-50">
       <PageHeader title="Thực đơn" />
-      <div className={lines.length > 0 ? "space-y-4 px-4 pb-44 pt-4" : "space-y-4 px-4 pb-24 pt-4"}>
+      <div className={`customer-menu-content ${lines.length > 0 ? "space-y-4 px-4 pb-44 pt-4" : "space-y-4 px-4 pb-24 pt-4"}`}>
         <section className="rounded-xl border border-primary-100 bg-white p-4">
           <label htmlFor="online-branch" className="mb-2 block text-body font-semibold">Chọn chi nhánh trước khi chọn món</label>
           {branches.isError ? <p role="alert" className="text-caption text-error-strong">Không tải được danh sách chi nhánh. <button type="button" className="underline" onClick={() => void branches.refetch()}>Thử lại</button></p> : <select id="online-branch" aria-label="Chi nhánh đặt hàng" value={branchId ?? ''} disabled={branches.isPending} onChange={(event) => setBranch(event.target.value ? Number(event.target.value) : null)} className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-body"><option value="">Chọn chi nhánh</option>{branches.data?.filter((branch) => branch.status === 'Active' && branch.acceptsOnlineOrders).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select>}
@@ -66,7 +66,7 @@ export default function MenuBrowsePage() {
         {menu.isError && <MenuError error={menu.error} onRetry={() => void menu.refetch()} />}
         {menu.isSuccess && products.length === 0 && <MenuEmpty>{keyword.trim() ? "Không tìm thấy món phù hợp. Hãy thử từ khóa hoặc danh mục khác." : "Chưa có món nào trong danh mục này."}</MenuEmpty>}
         {products.length > 0 && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="customer-product-grid grid grid-cols-2 gap-3">
             {products.map((p) =>
               <ProductCard key={p.id} product={p} onAdd={setPicking} href={to.product(String(p.id))} />,
             )}

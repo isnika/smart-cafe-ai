@@ -35,7 +35,7 @@ export default function CounterPaymentPage() {
 
   if (!order) {
     return (
-      <div className="min-h-screen bg-primary-50">
+      <div className="customer-page counter-payment-page min-h-screen bg-primary-50">
         <PageHeader title="Đơn hàng" />
         <div className="flex flex-col items-center gap-3 px-6 py-20 text-center">
           <h2 className="text-h4">Không tìm thấy đơn trên thiết bị này</h2>
@@ -51,10 +51,10 @@ export default function CounterPaymentPage() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-2xl bg-primary-50 pb-10">
+    <div className="customer-page counter-payment-page mx-auto min-h-screen max-w-2xl bg-primary-50 pb-10">
       <PageHeader title="Thanh toán tại quầy" />
 
-      <div className="space-y-4 px-4 pt-6 text-center">
+      <div className="counter-payment-content space-y-4 px-4 pt-6 text-center">
         <p className="inline-flex items-center gap-1.5 text-body font-medium text-success-strong">
           <CheckCircle2 className="size-4" aria-hidden /> Đặt món thành công
         </p>

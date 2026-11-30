@@ -38,7 +38,7 @@ export default function OrderHistoryPage() {
   if (data && totalPages >= 1 && page > totalPages) setPage(totalPages);
 
   return (
-    <div className="min-h-screen bg-primary-50">
+    <div className="customer-page customer-orders-page min-h-screen bg-primary-50">
       <PageHeader title="Đơn hàng của tôi" back={PATHS.home} />
 
       <div role="tablist" aria-label="Lọc đơn hàng" className="flex gap-2 overflow-x-auto px-4 py-3">
@@ -62,7 +62,7 @@ export default function OrderHistoryPage() {
         })}
       </div>
 
-      <div className="space-y-3 px-4 pb-6" aria-live="polite">
+      <div className="customer-orders-content space-y-3 px-4 pb-6" aria-live="polite">
         {isPending && (
           <div className="space-y-3" role="status" aria-busy aria-label="Đang tải đơn hàng">
             <Skeleton className="h-36" />

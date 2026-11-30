@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 export function PageHeader({ title, back, children }: { title: string; back?: boolean | string; children?: ReactNode }) {
   const navigate = useNavigate();
   return (
-    <header className="flex items-center gap-2 border-b border-primary-100 bg-white px-4 py-3">
+    <header className="customer-page-header flex items-center gap-2 border-b border-primary-100 bg-white px-4 py-3">
       {back && (
         <button
           type="button"

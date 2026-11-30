@@ -168,7 +168,7 @@ export default function ProfilePage() {
   const progress = Math.min(10, Math.max(0, stampCount));
   const stampsToNextReward = Math.max(0, 10 - stampCount);
 
-  return <div className="min-h-screen bg-primary-50 pb-8">
+  return <div className="customer-page customer-profile-page min-h-screen bg-primary-50 pb-8">
     <PageHeader title="Trang cá nhân" back={PATHS.home} />
     <section className="flex items-center gap-4 border-b border-gray-100 bg-white px-5 py-5">
       <button

@@ -23,16 +23,22 @@ export function CustomerLayout() {
   const onlineCount = useOnlineCartStore((s) => countItems(s.lines));
   const cartCount = onlineCount + dineInCount;
   return (
-    <div className="mx-auto min-h-screen max-w-2xl bg-primary-50">
-      <main className="pb-24">
+    <div className="customer-layout mx-auto min-h-screen max-w-2xl bg-primary-50">
+      <main className="customer-main pb-24">
         <Outlet />
       </main>
 
       <nav
         aria-label="Điều hướng chính"
-        className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-2xl border-t border-primary-100 bg-white"
+        className="customer-mobile-nav fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-2xl border-t border-primary-100 bg-white"
         style={{ paddingBottom: "var(--safe-bottom)" }}
       >
+        <NavLink to={PATHS.home} className="customer-desktop-brand" aria-label="Smart Cafe – trang chủ">
+          <span className="grid size-9 place-items-center rounded-lg bg-primary-600 text-white">
+            <Coffee className="size-5" aria-hidden />
+          </span>
+          <span className="font-heading text-h3 text-gray-900">Smart Cafe</span>
+        </NavLink>
         {tabs.map(({ to, label, icon: Icon }) => (
           <Fragment key={to}>
             {to === PATHS.profile && <NotificationBell />}

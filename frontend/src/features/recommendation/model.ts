@@ -1,7 +1,7 @@
 import type { MenuProduct } from '@/shared/types';
 
 /** Số thẻ tối đa hiển thị trong một khối gợi ý. */
-export const RECOMMENDATION_LIMIT = 6;
+export const RECOMMENDATION_LIMIT = 10;
 
 export interface RecommendationCardItem {
   id: number;

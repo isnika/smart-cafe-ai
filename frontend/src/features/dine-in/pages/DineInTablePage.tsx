@@ -129,7 +129,7 @@ export default function DineInTablePage() {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto min-h-screen max-w-2xl bg-gray-50">{children}</div>;
+  return <div className="dine-in-shell mx-auto min-h-screen max-w-2xl bg-gray-50">{children}</div>;
 }
 
 function MenuView() {
@@ -165,7 +165,7 @@ function MenuView() {
         <p className="px-4 py-3 text-caption text-gray-500">Không tải được danh mục, đang hiển thị tất cả món.</p>
       )}
 
-      <section className="px-4 pb-32" aria-label="Thực đơn">
+      <section className="dine-in-menu-section px-4 pb-32" aria-label="Thực đơn">
         {products.isPending && (
           <div className="grid grid-cols-2 gap-3" aria-busy>
             {[0, 1, 2, 3].map((i) => (
@@ -189,7 +189,7 @@ function MenuView() {
           <StateMessage title="Chưa có món nào">Danh mục này hiện chưa có món để gọi.</StateMessage>
         )}
         {visible.length > 0 && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="dine-in-product-grid grid grid-cols-2 gap-3">
             {visible.map((p) => (
               <ProductCard key={p.id} product={p} onAdd={setPicking} />
             ))}
@@ -199,7 +199,7 @@ function MenuView() {
 
       {itemCount > 0 && (
         <div
-          className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-2xl items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3"
+          className="dine-in-cart-action fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-2xl items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3"
           style={{ paddingBottom: "max(0.75rem, var(--safe-bottom, 0px))" }}
         >
           <div>
