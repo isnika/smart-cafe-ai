@@ -54,6 +54,11 @@ jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
   expiration: 86400000 # 24 hours
 
+app:
+  internal-api-key: ${ORDER_INTERNAL_API_KEY:smart-cafe-internal-order-key}
+  store-internal-api-key: ${STORE_INTERNAL_API_KEY:smart-cafe-internal-store-key}
+  engagement-internal-api-key: ${ENGAGEMENT_INTERNAL_API_KEY:smart-cafe-internal-engagement-key}
+
 # Payment Gateways Configuration (Sandbox Default)
 payment:
   vnpay:
@@ -76,8 +81,8 @@ payment:
 # RabbitMQ Exchange & Queues
 rabbitmq:
   exchange:
-    payment: smartcafe.payment.exchange
+    payment: smart-cafe.payment
   routing-key:
     payment-succeeded: payment.succeeded
     payment-failed: payment.failed
-    refund-processed: refund.processed
+    refund-processed: payment.refunded

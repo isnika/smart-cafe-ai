@@ -4,6 +4,7 @@ import { PageHeader } from '@/features/dine-in/components/PageHeader';
 import { formatVnd } from '@/shared/lib';
 import { Badge, Button, Skeleton } from '@/shared/ui';
 import { CancelOrderSection } from '../components/CancelOrderSection';
+import { CustomerOrderInvoiceSection } from '../components/CustomerOrderInvoiceSection';
 import { OrderTimeline } from '../components/OrderTimeline';
 import { OrderReviews } from '../components/OrderReviews';
 import { useOrderTracking } from '../hooks/useOrderTracking';
@@ -172,6 +173,10 @@ export default function OrderTrackingPage() {
               </div>
             </dl>
           </section>
+
+          {(order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially_Refunded') && !isFailedStatus(order.status) && (
+            <CustomerOrderInvoiceSection order={order} />
+          )}
 
           {order.status === 'Completed' && <OrderReviews items={order.items} />}
           {isOnlineOrder(order) && (

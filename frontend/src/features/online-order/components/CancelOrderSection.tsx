@@ -18,9 +18,6 @@ type Notice = { tone: 'success' | 'warning'; message: string };
  */
 export function CancelOrderSection({ order }: { order: MyOrderDetail }) {
   const qc = useQueryClient();
-  const payments = useQuery({ queryKey: ['payment', 'order', order.id], queryFn: () => paymentApi.listPayments({ orderId: order.id }), enabled: order.paymentStatus === 'Paid' });
-  const refund = useMutation({ mutationFn: paymentApi.createRefund, onSuccess: () => { setNotice({ tone: 'success', message: 'Đã gửi yêu cầu hoàn tiền. Quán sẽ cập nhật trạng thái xử lý.' }); void qc.invalidateQueries({ queryKey: ['payment'] }); }, onError: (e: unknown) => setInlineError(e instanceof Error ? e.message : 'Không thể gửi yêu cầu hoàn tiền.') });
-  const cancel = useCancelOrder(order.id);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
@@ -29,6 +26,16 @@ export function CancelOrderSection({ order }: { order: MyOrderDetail }) {
   const [refundOpen, setRefundOpen] = useState(false);
 
   const affordance = cancelAffordance(order);
+  const payments = useQuery({
+    queryKey: ['payment', 'order', order.id],
+    queryFn: () => paymentApi.listPayments({ orderId: order.id }),
+    enabled:
+      (order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially_Refunded') &&
+      affordance === 'contact-shop' &&
+      refundOpen,
+  });
+  const refund = useMutation({ mutationFn: paymentApi.createRefund, onSuccess: () => { setNotice({ tone: 'success', message: 'Đã gửi yêu cầu hoàn tiền. Quán sẽ cập nhật trạng thái xử lý.' }); void qc.invalidateQueries({ queryKey: ['payment'] }); }, onError: (e: unknown) => setInlineError(e instanceof Error ? e.message : 'Không thể gửi yêu cầu hoàn tiền.') });
+  const cancel = useCancelOrder(order.id);
   const trimmed = reason.trim();
   const reasonError = trimmed === '' ? 'Vui lòng nhập lý do hủy đơn.' : null;
 

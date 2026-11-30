@@ -19,6 +19,7 @@ import { orderReadV1Handlers } from './order-read-v1';
 import { orderCancelV1Handlers } from './order-cancel-v1';
 import { cashierShiftV1Handlers } from './cashier-shift-v1';
 import { staffTableV1Handlers } from './staff-table-v1';
+import { invoiceRequestsV1Handlers } from './invoice-requests-v1';
 
 // onlineV1Handlers đứng TRƯỚC: request không phải Online được nhả xuống handler Dine-in.
-export const handlers = [...cashierShiftV1Handlers, ...staffTableV1Handlers, ...onlineV1Handlers, ...orderReadV1Handlers, ...orderCancelV1Handlers, ...dineInV1Handlers, ...cashierHandlers, ...catalogHandlers, ...storeHandlers, ...orderHandlers, ...identityHandlers, ...orderReadHandlers, ...authFlowHandlers, ...branchHandlers, ...voucherHandlers, ...paymentV1Handlers, ...paymentHandlers, ...inventoryHandlers, ...intelligenceHandlers, ...chatHandlers, ...workforceHandlers];
+export const handlers = [...invoiceRequestsV1Handlers, ...cashierShiftV1Handlers, ...staffTableV1Handlers, ...onlineV1Handlers, ...orderReadV1Handlers, ...orderCancelV1Handlers, ...dineInV1Handlers, ...cashierHandlers, ...catalogHandlers, ...storeHandlers, ...orderHandlers, ...identityHandlers, ...orderReadHandlers, ...authFlowHandlers, ...branchHandlers, ...voucherHandlers, ...paymentV1Handlers, ...paymentHandlers, ...inventoryHandlers, ...intelligenceHandlers, ...chatHandlers, ...workforceHandlers];

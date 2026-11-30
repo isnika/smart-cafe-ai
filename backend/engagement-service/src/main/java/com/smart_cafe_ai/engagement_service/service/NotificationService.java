@@ -1,6 +1,7 @@
 package com.smart_cafe_ai.engagement_service.service;
 
 import com.smart_cafe_ai.engagement_service.dto.OtpEmailEvent;
+import com.smart_cafe_ai.engagement_service.dto.Requests.InvoiceEmailWrite;
 import com.smart_cafe_ai.engagement_service.model.Notification;
 import com.smart_cafe_ai.engagement_service.repository.NotificationRepository;
 import org.slf4j.Logger;
@@ -54,6 +55,43 @@ public class NotificationService {
         notification.setSentAt(Instant.now());
         saveDelivery(notification);
         log.info("OTP email accepted by SMTP: eventId={}", event.eventId());
+    }
+
+    public java.util.Map<String, Object> sendInvoiceEmail(InvoiceEmailWrite req) {
+        String eventId = req.eventId() != null && !req.eventId().isBlank()
+                ? req.eventId()
+                : java.util.UUID.randomUUID().toString();
+        Notification notification = repository.findByEventId(eventId).orElseGet(() ->
+                repository.saveAndFlush(Notification.emailNotification(
+                        eventId,
+                        req.userId(),
+                        req.recipientEmail(),
+                        req.purpose() != null ? req.purpose() : "INVOICE_EMAIL",
+                        req.subject(),
+                        req.body()
+                )));
+        notification.setAttemptCount(notification.getAttemptCount() + 1);
+        try {
+            emailService.sendInvoiceEmail(req);
+            notification.setStatus(Notification.Status.SENT);
+            notification.setLastError(null);
+            notification.setSentAt(Instant.now());
+            saveDelivery(notification);
+            return java.util.Map.of("event_id", eventId, "status", "SENT");
+        } catch (RuntimeException ex) {
+            notification.setStatus(Notification.Status.FAILED);
+            String err = ex.getMessage() != null && ex.getMessage().length() > 240
+                    ? ex.getMessage().substring(0, 240)
+                    : (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+            notification.setLastError(err);
+            saveDelivery(notification);
+            log.warn("Invoice email delivery failed: eventId={}, error={}", eventId, err);
+            throw new com.smart_cafe_ai.engagement_service.exception.ApiException(
+                    org.springframework.http.HttpStatus.BAD_GATEWAY,
+                    "EMAIL_DELIVERY_FAILED",
+                    "Gửi email hóa đơn thất bại: " + err
+            );
+        }
     }
 
     private void saveDelivery(Notification notification) {

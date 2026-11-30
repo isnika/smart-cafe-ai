@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RabbitMQConfig {
 
-    @Value("${rabbitmq.exchange.payment:smartcafe.payment.exchange}")
+    @Value("${rabbitmq.exchange.payment:smart-cafe.payment}")
     private String paymentExchange;
 
     @Value("${rabbitmq.routing-key.payment-succeeded:payment.succeeded}")

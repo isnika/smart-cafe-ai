@@ -14,6 +14,7 @@ import com.smart_cafe_ai.payment_service.exception.ResourceNotFoundException;
 import com.smart_cafe_ai.payment_service.repository.CashierShiftRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentRepository;
 import com.smart_cafe_ai.payment_service.repository.RefundRepository;
+import com.smart_cafe_ai.payment_service.service.InvoiceService;
 import com.smart_cafe_ai.payment_service.service.OutboxService;
 import com.smart_cafe_ai.payment_service.service.RefundService;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class RefundServiceImpl implements RefundService {
     private final PaymentRepository paymentRepository;
     private final CashierShiftRepository cashierShiftRepository;
     private final OutboxService outboxService;
+    private final InvoiceService invoiceService;
 
     @Override
     @Transactional
@@ -134,8 +136,11 @@ public class RefundServiceImpl implements RefundService {
             refund.setRefundTransactionId("REFUND_" + System.currentTimeMillis());
             refund = refundRepository.save(refund);
 
-            // Bắn Outbox Event
+            // Bắn Outbox Event & thực hiện điều chỉnh hóa đơn nếu giao dịch đã từng phát hành hóa đơn
             publishRefundProcessedEvent(refund);
+            if (invoiceService != null) {
+                invoiceService.handlePostRefundAdjustment(payment, refund, staffUserId);
+            }
             log.info("Refund #{} processed successfully for amount {}", id, refund.getAmount());
 
             return mapToResponse(refund);

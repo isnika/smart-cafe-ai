@@ -57,20 +57,33 @@ function describeItem(i: OrderDetail['items'][number]): string {
   return extras.length ? `${i.productName} (${extras.join(', ')})` : i.productName;
 }
 
-/** Phát hành hóa đơn cho một payment THÀNH CÔNG. Đã có hóa đơn của payment này → trả lại cái cũ, không tạo thêm. */
-export function issueInvoice(payment: Payment, orders: OrderDetail[], buyer: InvoiceRequestInput | undefined, at: string): MockInvoiceRecord {
-  if (payment.status !== 'Success') fail(409, 'PAYMENT_NOT_COMPLETED', 'Chỉ phát hành hóa đơn cho giao dịch thanh toán thành công');
-  const existing = db.invoices.find((r) => r.paymentId === payment.id);
-  if (existing) return existing;
+/** Tạo bản ghi hóa đơn ở trạng thái Requested (chưa cấp số HĐĐT). Chống tạo trùng: 1 đơn chỉ có tối đa 1 hóa đơn active. */
+export function createRequestedInvoice(
+  orders: OrderDetail[],
+  buyer: Partial<InvoiceRequestInput> | undefined,
+  createdBy: string | null = null,
+  at: string = nowNaive(),
+): MockInvoiceRecord {
+  for (const o of orders) {
+    const dup = db.invoices.find(
+      (r) => r.orderIds.includes(o.id) && r.invoice.status !== 'Cancelled' && r.invoice.status !== 'Replaced',
+    );
+    if (dup) {
+      fail(409, 'INVOICE_ALREADY_EXISTS', `Đơn hàng #${o.id} đã được tạo hóa đơn (Hóa đơn #${dup.invoice.id})`);
+    }
+  }
 
   const total = orders.reduce((s, o) => s + o.finalAmount, 0);
-  const vat = orders.reduce((s, o) => s + o.vatAmount, 0);
+  const rawVat = orders.reduce((s, o) => s + o.vatAmount, 0);
+  const vat = rawVat > 0 ? rawVat : total - Math.round(total / (1 + VAT_RATE / 100));
   const id = ++db.seq.invoice;
-  const buyerName = buyer?.buyerName?.trim() || 'Khách lẻ'; // hóa đơn bán lẻ khi không ghi thông tin người mua
+  const buyerName = buyer?.buyerName?.trim() || 'Khách lẻ';
   const yy = at.slice(2, 4);
+  const successPayment = orders[0] ? successfulPaymentOf(orders[0].id) : undefined;
+
   const invoice: Invoice = {
     id,
-    invoiceNumber: `SC-${at.slice(0, 4)}-${pad(id, 5)}`,
+    invoiceNumber: null,
     symbol: `C${yy}TSC`,
     templateCode: '1/001',
     buyerName,
@@ -81,26 +94,71 @@ export function issueInvoice(payment: Payment, orders: OrderDetail[], buyer: Inv
     vatRate: VAT_RATE,
     vatAmount: vat,
     totalAmount: total,
-    lookupCode: `SCLK${pad(id, 6)}`,
-    pdfUrl: null, // mock: không có file PDF thật
-    status: 'Issued',
+    lookupCode: null,
+    pdfUrl: null,
+    status: 'Requested',
     relatedInvoiceId: null,
     relationType: null,
-    issuedAt: at,
+    issuedAt: null,
     createdAt: at,
   };
 
   let lineNo = 0;
   const items: InvoiceItem[] = orders.flatMap((o) =>
     o.items.map((i) => ({
-      id: ++db.seq.invoiceItem, invoiceId: id, lineNo: ++lineNo, description: describeItem(i), unit: null,
-      quantity: i.quantity, unitPrice: i.unitPrice + i.optionsUnitTotal, amount: i.lineTotal, vatRate: VAT_RATE,
+      id: ++db.seq.invoiceItem,
+      invoiceId: id,
+      lineNo: ++lineNo,
+      description: describeItem(i),
+      unit: 'Món',
+      quantity: i.quantity,
+      unitPrice: i.unitPrice + i.optionsUnitTotal,
+      amount: i.lineTotal,
+      vatRate: VAT_RATE,
     })),
   );
 
-  const record: MockInvoiceRecord = { invoice, paymentId: payment.id, orderIds: orders.map((o) => o.id), items };
+  const record: MockInvoiceRecord = {
+    invoice,
+    paymentId: successPayment?.id ?? 0,
+    orderIds: orders.map((o) => o.id),
+    items,
+    createdBy,
+  };
   db.invoices.push(record);
   return record;
+}
+
+/** Phát hành một hóa đơn đang ở trạng thái Requested (hoặc trả idempotent nếu đã Issued). */
+export function issueExistingInvoice(rec: MockInvoiceRecord, payment: Payment, at: string = nowNaive()): MockInvoiceRecord {
+  if (payment.status !== 'Success') {
+    fail(409, 'PAYMENT_NOT_COMPLETED', 'Chỉ phát hành hóa đơn cho giao dịch thanh toán thành công');
+  }
+  rec.paymentId = payment.id;
+  if (rec.invoice.status === 'Issued') return rec;
+  if (rec.invoice.status !== 'Requested') {
+    fail(409, 'INVALID_INVOICE_STATUS', `Chỉ có thể phát hành hóa đơn ở trạng thái Requested (trạng thái: ${rec.invoice.status})`);
+  }
+  rec.invoice.invoiceNumber = `SC-${at.slice(0, 4)}-${pad(rec.invoice.id, 5)}`;
+  rec.invoice.lookupCode = `SCLK${pad(rec.invoice.id, 6)}`;
+  rec.invoice.pdfUrl = `/api/v1/invoices/${rec.invoice.id}/pdf`;
+  rec.invoice.status = 'Issued';
+  rec.invoice.issuedAt = at;
+  return rec;
+}
+
+/** Phát hành hóa đơn cho một payment THÀNH CÔNG. Đã có hóa đơn của payment/đơn này → phát hành (nếu Requested) hoặc trả lại cái cũ, không tạo thêm. */
+export function issueInvoice(payment: Payment, orders: OrderDetail[], buyer: InvoiceRequestInput | undefined, at: string): MockInvoiceRecord {
+  if (payment.status !== 'Success') fail(409, 'PAYMENT_NOT_COMPLETED', 'Chỉ phát hành hóa đơn cho giao dịch thanh toán thành công');
+  const existing = db.invoices.find(
+    (r) =>
+      r.paymentId === payment.id ||
+      orders.some((o) => r.orderIds.includes(o.id) && r.invoice.status !== 'Cancelled' && r.invoice.status !== 'Replaced'),
+  );
+  if (existing) return issueExistingInvoice(existing, payment, at);
+
+  const created = createRequestedInvoice(orders, buyer, payment.createdBy ?? null, at);
+  return issueExistingInvoice(created, payment, at);
 }
 
 export interface RecordPaymentArgs {
@@ -318,18 +376,30 @@ export function settleGatewayPayment(payment: Payment, result: 'success' | 'fail
 
 /** Ghép hóa đơn với payment/đơn thật để UI đối chiếu. */
 export function buildInvoiceDetail(rec: MockInvoiceRecord): InvoiceDetail {
-  const payment = db.payments.find((p) => p.id === rec.paymentId);
-  if (!payment?.paidAt) fail(409, 'PAYMENT_NOT_COMPLETED', 'Giao dịch của hóa đơn chưa hoàn tất');
+  const firstOrderId = rec.orderIds[0];
+  const payment =
+    (rec.paymentId ? db.payments.find((p) => p.id === rec.paymentId) : undefined) ??
+    (firstOrderId !== undefined ? successfulPaymentOf(firstOrderId) : undefined) ??
+    (firstOrderId !== undefined
+      ? db.payments.find((p) => db.allocations.some((a) => a.paymentId === p.id && a.orderId === firstOrderId))
+      : undefined);
+
+  if (rec.invoice.status === 'Issued' && !payment?.paidAt) {
+    fail(409, 'PAYMENT_NOT_COMPLETED', 'Giao dịch của hóa đơn chưa hoàn tất');
+  }
+
   const orders = rec.orderIds.map((id) => db.orders.find((o) => o.id === id)).filter((o): o is OrderDetail => !!o);
   return {
     ...rec.invoice,
-    paymentId: payment.id,
-    paymentMethod: payment.paymentMethod,
-    paymentStatus: payment.status,
-    paidAt: payment.paidAt,
-    orders: orders.map((o) => ({ id: o.id, orderCode: o.orderCode })),
+    paymentId: payment?.id ?? 0,
+    paymentMethod: payment?.paymentMethod ?? 'Cash',
+    paymentStatus: payment?.status ?? 'Pending',
+    paidAt: payment?.paidAt ?? rec.invoice.issuedAt ?? rec.invoice.createdAt,
+    orders: orders.length > 0
+      ? orders.map((o) => ({ id: o.id, orderCode: o.orderCode }))
+      : rec.orderIds.map((id) => ({ id, orderCode: String(id) })),
     items: rec.items,
-    grossAmount: orders.reduce((s, o) => s + o.subTotal, 0),
+    grossAmount: orders.length > 0 ? orders.reduce((s, o) => s + o.subTotal, 0) : rec.invoice.totalAmount,
     discountAmount: orders.reduce((s, o) => s + o.itemDiscountAmount + o.voucherDiscountAmount, 0),
     deliveryFee: orders.reduce((s, o) => s + o.deliveryFee, 0),
   };

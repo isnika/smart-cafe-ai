@@ -102,6 +102,22 @@ public class Notification {
         return n;
     }
 
+    public static Notification emailNotification(String eventId, String userId, String recipient, String purpose, String title, String body) {
+        Notification n = new Notification();
+        n.eventId = (eventId != null && !eventId.isBlank()) ? eventId : java.util.UUID.randomUUID().toString();
+        n.userId = userId;
+        n.type = "invoice_email";
+        n.channel = Channel.Email;
+        n.title = title != null && title.length() > 150 ? title.substring(0, 150) : (title != null ? title : "Hóa đơn điện tử VAT");
+        n.body = body != null && body.length() > 500 ? body.substring(0, 500) : (body != null ? body : "Thông báo hóa đơn điện tử VAT");
+        n.recipient = recipient;
+        n.purpose = purpose != null && purpose.length() > 40 ? purpose.substring(0, 40) : purpose;
+        n.status = Status.PENDING;
+        n.createdAt = Instant.now();
+        n.updatedAt = n.createdAt;
+        return n;
+    }
+
     public Notification(String eventId, String userId, String recipient, String purpose, Instant expiresAt) {
         this.eventId = eventId;
         this.userId = userId;

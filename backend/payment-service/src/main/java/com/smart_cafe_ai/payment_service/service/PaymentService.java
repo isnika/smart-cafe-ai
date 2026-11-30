@@ -3,6 +3,7 @@ package com.smart_cafe_ai.payment_service.service;
 import com.smart_cafe_ai.payment_service.dto.payment.ConfirmCashRequest;
 import com.smart_cafe_ai.payment_service.dto.payment.CreatePaymentRequest;
 import com.smart_cafe_ai.payment_service.dto.payment.PaymentResponse;
+import com.smart_cafe_ai.payment_service.enums.PaymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -18,7 +19,18 @@ public interface PaymentService {
 
     Page<PaymentResponse> getMyPayments(String userId, Pageable pageable);
 
-    Page<PaymentResponse> getPayments(Integer branchId, Pageable pageable);
+    default Page<PaymentResponse> getPayments(Integer branchId, Pageable pageable) {
+        return getPayments(branchId, null, null, null, true, pageable);
+    }
+
+    Page<PaymentResponse> getPayments(
+            Integer branchId,
+            Long orderId,
+            PaymentStatus status,
+            String callerUserId,
+            boolean isStaff,
+            Pageable pageable
+    );
 
     Map<String, String> processVnPayIpn(Map<String, String> params);
 

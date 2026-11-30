@@ -8,6 +8,7 @@ export * as storeApi from './store';
 export * as orderApi from './order';
 export * as myOrderApi from './order-me';
 export * as paymentApi from './payment';
+export * as invoiceRequestApi from './invoice-request';
 export * as cashierShiftApi from './cashier-shift';
 export * as staffTableApi from './staff-table';
 export * as inventoryApi from './inventory';

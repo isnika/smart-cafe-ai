@@ -3,6 +3,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.smart_cafe_ai.engagement_service.exception.ApiException;
 import com.smart_cafe_ai.engagement_service.model.*;
 import com.smart_cafe_ai.engagement_service.repository.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,8 @@ public class EngagementEventService {
     private final CustomerNotificationService notifications;
     private final OrderBenefitService benefits;
     private final OrderBenefitGuard benefitGuard;
+    @PersistenceContext
+    private EntityManager entityManager;
     public EngagementEventService(ProcessedEventRepository processed,VerifiedPurchaseRepository purchases,LoyaltyService loyalty,VoucherService vouchers,CustomerNotificationService notifications,OrderBenefitService benefits,OrderBenefitGuard benefitGuard) {
         this.processed=processed; this.purchases=purchases; this.loyalty=loyalty; this.vouchers=vouchers; this.notifications=notifications;
         this.benefits=benefits;this.benefitGuard=benefitGuard;
@@ -30,7 +34,7 @@ public class EngagementEventService {
         try { if(!UUID.fromString(id).toString().equalsIgnoreCase(id)) throw new IllegalArgumentException(); }
         catch(Exception ex) { throw ApiException.invalid("event_id phải là UUID."); }
         String type=text(envelope,"event_type"); if(type==null) type=text(body,"event_type"); if(type==null) type=headerType;
-        if(type==null||!Set.of("order.created","order.completed","order.cancelled","order.status_changed","payment.refunded","payment.failed","invoice.issued").contains(type)) throw ApiException.invalid("event_type không được hỗ trợ.");
+        if(type==null||!Set.of("order.created","order.completed","order.cancelled","order.status_changed","payment.refunded","payment.failed","invoice.issued","invoice.request.created","invoice.request.need_info","invoice.request.rejected").contains(type)) throw ApiException.invalid("event_type không được hỗ trợ.");
         if(headerType!=null&&!headerType.equals(type)) throw ApiException.invalid("event_type không khớp message type.");
         if(envelope.has("event_version")&&(!envelope.get("event_version").isIntegralNumber()||envelope.get("event_version").asInt()!=1)) throw ApiException.invalid("event_version chưa được hỗ trợ.");
         var old=processed.findById(id);
@@ -51,6 +55,9 @@ public class EngagementEventService {
                 case "payment.refunded" -> refunded(body);
                 case "payment.failed" -> paymentFailed(body);
                 case "invoice.issued" -> invoice(body);
+                case "invoice.request.created" -> invoiceRequestCreated(body);
+                case "invoice.request.need_info" -> invoiceRequestNeedInfo(body);
+                case "invoice.request.rejected" -> invoiceRequestRejected(body);
                 default -> throw new IllegalStateException();
             }
         }
@@ -95,13 +102,77 @@ public class EngagementEventService {
     }
     private void invoice(JsonNode body) {
         Long invoice=number(body,"invoice_id"); String direct=user(body); var recipients=new HashSet<String>(); if(direct!=null) recipients.add(direct);
-        for(var order:array(body,"order_ids")) {
-            if(!order.isIntegralNumber()||!order.canConvertToLong()||order.longValue()<=0) throw ApiException.invalid("order_ids không hợp lệ.");
-            for(var p:purchases.findByOrderId(order.longValue())) recipients.add(p.userId);
+        if(body.hasNonNull("order_ids") && body.get("order_ids").isArray()) {
+            for(var order:body.get("order_ids")) {
+                if(!order.isIntegralNumber()||!order.canConvertToLong()||order.longValue()<=0) throw ApiException.invalid("order_ids không hợp lệ.");
+                for(var p:purchases.findByOrderId(order.longValue())) recipients.add(p.userId);
+            }
         }
-        var data=new LinkedHashMap<String,Object>(); data.put("invoice_id",invoice); data.put("invoice_number",text(body,"invoice_number")); data.put("pdf_url",text(body,"pdf_url"));
-        for(String recipient:recipients) notifications.inApp(recipient,"invoice","Hóa đơn đã được phát hành","Hóa đơn #"+invoice+" đã sẵn sàng.",data);
+        var data=new LinkedHashMap<String,Object>();
+        data.put("invoice_id",invoice);
+        data.put("invoice_number",text(body,"invoice_number"));
+        data.put("lookup_code",text(body,"lookup_code"));
+        data.put("pdf_url",text(body,"pdf_url"));
+        data.put("xml_url",text(body,"xml_url"));
+        String invNo=text(body,"invoice_number");
+        for(String recipient:recipients) notifications.inApp(recipient,"invoice","Hóa đơn VAT đã được phát hành","Hóa đơn "+(invNo!=null?invNo:"#"+invoice)+" đã sẵn sàng để xem và tải.",data);
         if(recipients.isEmpty()) org.slf4j.LoggerFactory.getLogger(getClass()).info("invoice.issued has no known account recipient; invoiceId={}",invoice);
+    }
+    private void invoiceRequestCreated(JsonNode body) {
+        int branchId = integer(body,"branch_id");
+        Long reqId = number(body,"invoice_request_id");
+        String code = optionalText(body,"request_code",50);
+        String company = optionalText(body,"company_name",255);
+        var data = new LinkedHashMap<String,Object>();
+        data.put("invoice_request_id",reqId);
+        data.put("request_code",code);
+        data.put("branch_id",branchId);
+        Set<String> cashiers = findBranchCashiers(branchId);
+        for(String cashierId : cashiers) {
+            notifications.inApp(cashierId,"invoice_request","Yêu cầu xuất hóa đơn VAT mới",
+                    "Có yêu cầu xuất hóa đơn VAT "+(code!=null?code:"#"+reqId)+(company!=null?" từ "+company:"")+" cần xử lý.",data);
+        }
+    }
+    private void invoiceRequestNeedInfo(JsonNode body) {
+        String recipient = user(body);
+        if(recipient==null) return;
+        Long reqId = number(body,"invoice_request_id");
+        String code = optionalText(body,"request_code",50);
+        String reason = optionalText(body,"reason",500);
+        var data = new LinkedHashMap<String,Object>();
+        data.put("invoice_request_id",reqId);
+        data.put("request_code",code);
+        data.put("reason",reason);
+        notifications.inApp(recipient,"invoice_need_info","Cần bổ sung thông tin hóa đơn VAT",
+                "Yêu cầu "+(code!=null?code:"#"+reqId)+" cần bổ sung: "+(reason!=null?reason:"Vui lòng kiểm tra lại thông tin."),data);
+    }
+    private void invoiceRequestRejected(JsonNode body) {
+        String recipient = user(body);
+        if(recipient==null) return;
+        Long reqId = number(body,"invoice_request_id");
+        String code = optionalText(body,"request_code",50);
+        String reason = optionalText(body,"reason",500);
+        var data = new LinkedHashMap<String,Object>();
+        data.put("invoice_request_id",reqId);
+        data.put("request_code",code);
+        data.put("reason",reason);
+        notifications.inApp(recipient,"invoice_rejected","Yêu cầu xuất hóa đơn VAT bị từ chối",
+                "Yêu cầu "+(code!=null?code:"#"+reqId)+" bị từ chối: "+(reason!=null?reason:"Thông tin không hợp lệ."),data);
+    }
+    private Set<String> findBranchCashiers(int branchId) {
+        Set<String> ids = new LinkedHashSet<>();
+        if(entityManager==null) return ids;
+        try {
+            @SuppressWarnings("unchecked")
+            List<Object> rows = entityManager.createNativeQuery(
+                    "SELECT u.id FROM smart_cafe_identity_db.Users u JOIN smart_cafe_identity_db.Roles r ON u.role_id = r.id " +
+                    "WHERE u.branch_id = :bid AND u.status = 'Active' AND r.name IN ('ROLE_CASHIER','ROLE_STAFF')"
+            ).setParameter("bid",branchId).getResultList();
+            for(Object row : rows) {
+                if(row!=null) ids.add(row.toString());
+            }
+        } catch(Exception ignored) { }
+        return ids;
     }
     private String user(JsonNode node) { return optionalText(node,"user_id",36); }
     private String text(JsonNode node,String name) { return optionalText(node,name,500); }

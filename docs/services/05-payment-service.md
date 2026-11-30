@@ -193,8 +193,9 @@ stateDiagram-v2
 - `POST /payments/{id}/confirm-cash` (Staff) - Xác nhận tiền mặt
 - `POST/GET /refunds` (Customer/Staff) - CRUD Hoàn tiền
 - `POST /refunds/{id}/process` (Staff/Manager) - Duyệt hoàn tiền
-- `POST/GET /invoices` (Customer/Staff) - CRUD Hóa đơn VAT
-- `POST /invoices/{id}/issue` (Staff) - Phát hành HĐĐT
+- `POST/GET /invoices` (Customer/Staff) - Tạo yêu cầu hóa đơn VAT (mặc định `"Khách lẻ"` khi không nhập tên người mua) & tra cứu danh sách / tra cứu hóa đơn theo đơn (`?order_id=...&status=...`)
+- `GET /invoices/{id}` (Customer/Staff) - Chi tiết hóa đơn kèm thông tin đối chiếu giao dịch & đơn hàng
+- `POST /invoices/{id}/issue` (Staff) - Phát hành HĐĐT (idempotent; yêu cầu đơn đã có giao dịch `Success`; tự động phát hành với đơn trả qua cổng VNPay/Momo)
 - `GET /invoices/{id}/pdf` (Public) - Tải file PDF HĐĐT
 - `POST /cashier-shifts/open` (Staff) - Mở ca thu ngân
 - `GET /cashier-shifts/current` (Staff) - Ca thu ngân hiện tại

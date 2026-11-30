@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, FileText, ShieldCheck } from "lucide-react";
-import { isApiError } from "@/shared/api";
+import { isApiError, paymentApi } from "@/shared/api";
 import { formatVnd, parseUtc } from "@/shared/lib";
 import type {
   OrderDetail,
@@ -252,9 +252,17 @@ function BillBody({
       return;
     }
     if (!canSubmit) return;
+    const buyerPayload = withBuyer
+      ? {
+          buyerName: buyer.buyerName.trim(),
+          ...(buyer.email.trim() ? { email: buyer.email.trim() } : {}),
+          ...(buyer.buyerTaxCode.trim() ? { buyerTaxCode: buyer.buyerTaxCode.trim() } : {}),
+          ...(buyer.buyerAddress.trim() ? { buyerAddress: buyer.buyerAddress.trim() } : {}),
+        }
+      : { buyerName: paymentApi.DEFAULT_RETAIL_BUYER_NAME };
     submitting.current = true;
     mutation.mutate(
-      { cashReceived: cashReceived ?? 0, newAttempt },
+      { cashReceived: cashReceived ?? 0, newAttempt, buyer: buyerPayload },
       {
         onSuccess: onPaid,
         onError: (e) =>

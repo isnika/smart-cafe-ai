@@ -10,6 +10,7 @@ import { Button, Skeleton } from "@/shared/ui";
 import { PageHeader } from "@/features/dine-in/components/PageHeader";
 import { placedOrderMeta, usePlacedOrders } from "@/features/dine-in/placed-orders";
 import { useDineInCartStore } from "@/features/dine-in/store";
+import { VatInvoiceRequestWidget } from "@/features/online-order/components/CustomerOrderInvoiceSection";
 import { PAYMENT_POLL_MS } from "../config";
 import { formatCountdown, useRemainingMs } from "../countdown";
 import { describePaymentError, gatewayPath } from "../hooks/useStartOnlinePayment";
@@ -196,6 +197,11 @@ export default function PaymentGatewayPage({ pollMs = PAYMENT_POLL_MS }: { pollM
           <p className="mt-1">Đơn <strong>{label}</strong> đã được ghi nhận thanh toán online. Quầy sẽ nhận được thông báo.</p>
           {data.payment.transactionId && <p className="mt-2 text-caption text-gray-500">Mã giao dịch: {data.payment.transactionId}</p>}
         </Notice>
+        <VatInvoiceRequestWidget
+          paymentId={data.payment.id}
+          orderId={orderId}
+          sessionCode={sessionCode}
+        />
       </Shell>
     );
   }

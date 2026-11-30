@@ -21,6 +21,7 @@ import com.smart_cafe_ai.payment_service.repository.CashierShiftRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentGatewayLogRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentOrderAllocationRepository;
 import com.smart_cafe_ai.payment_service.repository.PaymentRepository;
+import com.smart_cafe_ai.payment_service.service.InvoiceService;
 import com.smart_cafe_ai.payment_service.service.OutboxService;
 import com.smart_cafe_ai.payment_service.service.PaymentService;
 import com.smart_cafe_ai.payment_service.util.MomoUtil;
@@ -53,6 +54,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentOrderAllocationRepository allocationRepository;
     private final PaymentGatewayLogRepository gatewayLogRepository;
     private final CashierShiftRepository cashierShiftRepository;
+    private final InvoiceService invoiceService;
     private final OutboxService outboxService;
     private final OrderClient orderClient;
     private final StoreClient storeClient;
@@ -92,6 +94,9 @@ public class PaymentServiceImpl implements PaymentService {
     @Value("${payment.momo.notify-url:http://localhost:8085/payments/momo/ipn}")
     private String momoNotifyUrl;
 
+    @Value("${payment.auto-issue-retail-invoice:false}")
+    private boolean autoIssueRetailInvoice;
+
     @Override
     @Transactional
     public PaymentResponse createPayment(CreatePaymentRequest request, String currentUserId, String clientIp) {
@@ -122,50 +127,81 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         Integer branchId = request.getBranchId();
+        Long resolvedTableSessionId = request.getTableSessionId();
         BigDecimal totalAmount = BigDecimal.ZERO;
-        List<Long> orderIds = new ArrayList<>();
+        Map<Long, BigDecimal> orderAmounts = new LinkedHashMap<>();
 
         // [BR-PAY-02] Xác minh số tiền: Lấy từ Order Service hoặc Store Service (Client không truyền amount)
-        if (hasOrder) {
+        if (request.getAllocations() != null && request.getAllocations().size() > 1) {
+            for (var alloc : request.getAllocations()) {
+                if (alloc.getOrderId() == null) continue;
+                try {
+                    ApiResponse<OrderDto> orderRes = orderClient.getOrderById(alloc.getOrderId());
+                    if (orderRes != null && orderRes.isSuccess() && orderRes.getData() != null) {
+                        OrderDto od = orderRes.getData();
+                        BigDecimal amt = od.getTotalAmount() != null ? od.getTotalAmount() : BigDecimal.ZERO;
+                        orderAmounts.put(alloc.getOrderId(), amt);
+                        totalAmount = totalAmount.add(amt);
+                        if (branchId == null) branchId = od.getBranchId();
+                        if (resolvedTableSessionId == null) resolvedTableSessionId = od.getTableSessionId();
+                    }
+                } catch (Exception e) {
+                    log.warn("Multi-order lookup failed for #{}: {}", alloc.getOrderId(), e.getMessage());
+                }
+            }
+        } else if (hasOrder) {
+            BigDecimal singleAmount;
             try {
                 ApiResponse<OrderDto> orderRes = orderClient.getOrderById(request.getOrderId());
                 if (orderRes != null && orderRes.isSuccess() && orderRes.getData() != null) {
                     OrderDto order = orderRes.getData();
-                    totalAmount = order.getTotalAmount();
+                    singleAmount = order.getTotalAmount();
                     if (branchId == null) {
                         branchId = order.getBranchId();
                     }
+                    if (resolvedTableSessionId == null) {
+                        resolvedTableSessionId = order.getTableSessionId();
+                    }
                 } else {
-                    totalAmount = new BigDecimal("54000");
+                    singleAmount = new BigDecimal("54000");
                     if (branchId == null) branchId = 1;
                 }
             } catch (Exception e) {
                 log.warn("Feign orderClient call failed (service might be offline): {}. Using mock amount.", e.getMessage());
-                totalAmount = new BigDecimal("54000");
+                singleAmount = new BigDecimal("54000");
                 if (branchId == null) branchId = 1;
             }
-            orderIds.add(request.getOrderId());
+            totalAmount = singleAmount;
+            orderAmounts.put(request.getOrderId(), singleAmount);
         } else {
+            // Thanh toán gộp nhiều Order trong cùng Table Session
             try {
                 ApiResponse<TableSessionDto> sessionRes = storeClient.getTableSessionById(request.getTableSessionId());
                 if (sessionRes != null && sessionRes.isSuccess() && sessionRes.getData() != null) {
                     TableSessionDto session = sessionRes.getData();
-                    totalAmount = session.getTotalAmount() != null ? session.getTotalAmount() : new BigDecimal("100000");
                     if (branchId == null) branchId = session.getBranchId();
-                    if (session.getOrderIds() != null && !session.getOrderIds().isEmpty()) {
-                        orderIds.addAll(session.getOrderIds());
-                    }
-                } else {
-                    totalAmount = new BigDecimal("100000");
-                    if (branchId == null) branchId = 1;
                 }
             } catch (Exception e) {
-                log.warn("Feign storeClient call failed: {}. Using mock session amount.", e.getMessage());
-                totalAmount = new BigDecimal("100000");
-                if (branchId == null) branchId = 1;
+                log.warn("Feign storeClient call failed: {}", e.getMessage());
             }
-            if (orderIds.isEmpty()) {
-                orderIds.add(1001L);
+            try {
+                ApiResponse<List<OrderDto>> sessionOrdersRes = orderClient.getOrdersByTableSession(request.getTableSessionId(), "Unpaid");
+                if (sessionOrdersRes != null && sessionOrdersRes.isSuccess() && sessionOrdersRes.getData() != null && !sessionOrdersRes.getData().isEmpty()) {
+                    for (OrderDto od : sessionOrdersRes.getData()) {
+                        if (od.getId() != null && od.getTotalAmount() != null && od.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
+                            orderAmounts.put(od.getId(), od.getTotalAmount());
+                            totalAmount = totalAmount.add(od.getTotalAmount());
+                            if (branchId == null) branchId = od.getBranchId();
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Feign orderClient.getOrdersByTableSession failed: {}", e.getMessage());
+            }
+            if (orderAmounts.isEmpty()) {
+                totalAmount = new BigDecimal("100000");
+                orderAmounts.put(1001L, totalAmount);
+                if (branchId == null) branchId = 1;
             }
         }
 
@@ -175,6 +211,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         Payment payment = Payment.builder()
                 .branchId(branchId)
+                .tableSessionId(resolvedTableSessionId)
                 .idempotencyKey(request.getIdempotencyKey())
                 .paymentMethod(request.getPaymentMethod())
                 .amount(totalAmount)
@@ -186,13 +223,12 @@ public class PaymentServiceImpl implements PaymentService {
 
         payment = paymentRepository.save(payment);
 
-        // Tạo allocations
-        BigDecimal splitAmount = totalAmount.divide(BigDecimal.valueOf(orderIds.size()), 0, java.math.RoundingMode.HALF_UP);
-        for (Long oId : orderIds) {
+        // Tạo allocations chính xác theo số tiền từng đơn hàng trong Table Session
+        for (Map.Entry<Long, BigDecimal> entry : orderAmounts.entrySet()) {
             PaymentOrderAllocation allocation = PaymentOrderAllocation.builder()
                     .payment(payment)
-                    .orderId(oId)
-                    .allocatedAmount(splitAmount)
+                    .orderId(entry.getKey())
+                    .allocatedAmount(entry.getValue())
                     .build();
             payment.getAllocations().add(allocation);
         }
@@ -301,10 +337,64 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<PaymentResponse> getPayments(Integer branchId, Pageable pageable) {
-        Page<Payment> page = branchId != null
-                ? paymentRepository.findByBranchId(branchId, pageable)
-                : paymentRepository.findAll(pageable);
+    public Page<PaymentResponse> getPayments(
+            Integer branchId,
+            Long orderId,
+            PaymentStatus status,
+            String callerUserId,
+            boolean isStaff,
+            Pageable pageable
+    ) {
+        if (orderId != null) {
+            if (orderId < 1) {
+                throw new BusinessException("VALIDATION_ERROR", "order_id không hợp lệ", HttpStatus.BAD_REQUEST);
+            }
+            if (!isStaff) {
+                List<Payment> orderPayments = paymentRepository.findByOrderId(orderId);
+                boolean ownsPayment = callerUserId != null
+                        && orderPayments.stream().anyMatch(p -> callerUserId.equals(p.getCreatedBy()));
+                boolean ownsOrder = false;
+                boolean orderFound = !orderPayments.isEmpty();
+
+                if (!ownsPayment && callerUserId != null) {
+                    try {
+                        ApiResponse<OrderDto> res = orderClient.getOrderById(orderId);
+                        if (res != null && res.isSuccess() && res.getData() != null) {
+                            orderFound = true;
+                            ownsOrder = callerUserId.equals(res.getData().getUserId());
+                        }
+                    } catch (Exception e) {
+                        log.debug("OrderClient lookup in getPayments failed for order #{}: {}", orderId, e.getMessage());
+                    }
+                    if (!ownsOrder && entityManager != null) {
+                        try {
+                            @SuppressWarnings("unchecked")
+                            List<Object> rows = entityManager.createNativeQuery(
+                                    "SELECT user_id FROM smart_cafe_order_db.Orders WHERE id = :orderId"
+                            ).setParameter("orderId", orderId).getResultList();
+                            if (!rows.isEmpty()) {
+                                orderFound = true;
+                                Object uid = rows.get(0);
+                                ownsOrder = uid != null && callerUserId.equals(String.valueOf(uid));
+                            }
+                        } catch (Exception e) {
+                            log.debug("Fallback DB order owner check failed for order #{}: {}", orderId, e.getMessage());
+                        }
+                    }
+                }
+
+                if (!orderFound) {
+                    throw new BusinessException("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng #" + orderId, HttpStatus.NOT_FOUND);
+                }
+                if (!ownsPayment && !ownsOrder) {
+                    throw new BusinessException("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng #" + orderId, HttpStatus.NOT_FOUND);
+                }
+            }
+        } else if (!isStaff) {
+            throw new BusinessException("FORBIDDEN", "Bạn không có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
+        }
+
+        Page<Payment> page = paymentRepository.searchPayments(branchId, status, orderId, pageable);
         return page.map(p -> mapToResponse(p, null));
     }
 
@@ -749,6 +839,21 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
 
         outboxService.recordEvent("Payment", payment.getId().toString(), "PaymentSucceeded", event);
+
+        // Với thanh toán Online qua cổng (VNPay/Momo), khách không qua quầy nhập tay khi thu tiền:
+        // tự động phát hành hóa đơn đã yêu cầu (nếu khách bật xuất HĐ lúc checkout) hoặc phát hành hóa đơn bán lẻ "Khách lẻ".
+        if (autoIssueRetailInvoice && invoiceService != null
+                && (payment.getPaymentMethod() == PaymentMethod.VNPay || payment.getPaymentMethod() == PaymentMethod.Momo)) {
+            for (Long oId : orderIds) {
+                if (oId != null) {
+                    try {
+                        invoiceService.ensureIssuedForOrder(oId, payment.getCreatedBy());
+                    } catch (Exception e) {
+                        log.warn("Auto-issue invoice skipped/failed for online order #{}: {}", oId, e.getMessage());
+                    }
+                }
+            }
+        }
     }
 
     private void publishPaymentFailedEvent(Payment payment, String reason) {
@@ -815,6 +920,7 @@ public class PaymentServiceImpl implements PaymentService {
         return PaymentResponse.builder()
                 .id(payment.getId())
                 .orderId(firstOrderId)
+                .tableSessionId(payment.getTableSessionId())
                 .branchId(payment.getBranchId())
                 .cashierShiftId(payment.getCashierShiftId())
                 .paymentMethod(payment.getPaymentMethod())

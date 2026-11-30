@@ -333,6 +333,9 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-smartcafe-local}
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      ORDER_INTERNAL_API_KEY: ${ORDER_INTERNAL_API_KEY:-smart-cafe-internal-order-key}
+      STORE_INTERNAL_API_KEY: ${STORE_INTERNAL_API_KEY:-smart-cafe-internal-store-key}
+      ENGAGEMENT_INTERNAL_API_KEY: ${ENGAGEMENT_INTERNAL_API_KEY:-smart-cafe-internal-engagement-key}
       # VNPay Configuration
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-LWBBGBH4}

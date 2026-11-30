@@ -16,10 +16,14 @@ import {
   CalendarDays,
   Tags,
   ChefHat,
+  FileText,
 } from "lucide-react";
 import type { ComponentType } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuthBranchId } from "@/features/auth/branch-context";
 import { useAuthStore } from "@/features/auth/store";
 import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
+import { invoiceRequestApi } from "@/shared/api";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
@@ -37,6 +41,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
   Staff: [
     { to: "/staff", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/staff/queue", label: "Hàng đợi đơn", icon: ClipboardList },
+    { to: "/staff/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
     { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
     { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
@@ -44,6 +49,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
   Manager: [
     { to: "/manager", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/manager/orders", label: "Đơn hàng", icon: ClipboardList },
+    { to: "/manager/invoices", label: "Hóa đơn VAT", icon: FileText },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
     { to: "/manager/recipes", label: "Công thức", icon: ChefHat },
@@ -55,6 +61,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/admin/revenue", label: "Doanh thu", icon: BarChart3 },
     { to: "/admin/orders", label: "Đơn hàng", icon: ClipboardList },
+    { to: "/admin/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/admin/branches", label: "Chi nhánh", icon: Building2 },
     { to: "/admin/tables", label: "Bàn & QR", icon: QrCode },
     { to: "/admin/products", label: "Sản phẩm", icon: Coffee },
@@ -120,13 +127,22 @@ export function StaffShellLayout() {
   const roleNameRaw = useAuthStore((s) => s.roleNameRaw);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
+  const branchId = useAuthBranchId();
   const activeOrders = useActiveOrderCount(roleName === "Staff");
+  const vatStats = useQuery({
+    queryKey: ["vat-invoice-stats", branchId],
+    enabled: roleName === "Staff",
+    retry: false,
+    queryFn: ({ signal }) => invoiceRequestApi.getInvoiceStatistics({ branchId, signal }),
+  });
 
   if (!user || !roleName || roleName === "Customer") return null;
   const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
-  const items = navByRole[roleName].map((i) =>
-    i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
-  );
+  const items = navByRole[roleName].map((i) => {
+    if (i.to === "/staff/queue" && activeOrders.data) return { ...i, badge: activeOrders.data };
+    if (i.to === "/staff/invoices" && vatStats.data?.pendingCount) return { ...i, badge: vatStats.data.pendingCount };
+    return i;
+  });
 
   const logoutButton = (
     <Button

@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cashierShiftApi, orderApi, paymentApi } from '@/shared/api';
-import type { OrderDetail, PayResult } from '@/shared/types';
+import type { InvoiceDetail, InvoiceRequestInput, OrderDetail, PayResult } from '@/shared/types';
 import { newKey } from '@/features/online-order/payment';
 import { CASHIER_REFETCH_MS } from '../config';
 import { canCollectAtCounter } from '../model';
@@ -35,14 +35,21 @@ export const resetCashPaymentAttempt = (orderId: number) => {
   cashPaymentIds.delete(String(orderId));
 };
 
+export interface CollectCashVariables {
+  cashReceived: number;
+  newAttempt?: boolean;
+  buyer?: Partial<InvoiceRequestInput>;
+}
+
 /**
- * Tạo và xác nhận giao dịch cashier v1. Một key cho một lần thu; lỗi/retry giữ key, thành công xóa để lần mới tạo key mới.
+ * Tạo và xác nhận giao dịch cashier v1, sau đó tạo rồi phát hành hóa đơn điện tử cho đơn.
+ * Một key cho một lần thu; lỗi/retry giữ key, thành công xóa để lần mới tạo key mới.
  */
 export function useCollectCash(order: OrderDetail | null) {
   const qc = useQueryClient();
   const shift = useCurrentCashierShift();
-  return useMutation<PayResult, Error, { cashReceived: number; newAttempt?: boolean }>({
-    mutationFn: async ({ cashReceived, newAttempt }) => {
+  return useMutation<PayResult, Error, CollectCashVariables>({
+    mutationFn: async ({ cashReceived, newAttempt, buyer }) => {
       if (!order || !canCollectAtCounter(order)) throw new Error('Đơn này không thể thu tiền tại quầy.');
       if (!shift.data || shift.data.status !== 'Open') throw new Error('Cần mở ca thu ngân trước khi thu tiền.');
       const id = String(order.id);
@@ -62,7 +69,19 @@ export function useCollectCash(order: OrderDetail | null) {
       const confirmed = created.payment.status === 'Success'
         ? created
         : await paymentApi.confirmCashPayment(created.payment.id, { cashierShiftId: shift.data.id, cashReceived });
-      return confirmed;
+
+      let invoice = confirmed.invoice ?? null;
+      try {
+        const issued = await paymentApi.ensureIssuedInvoice(order.id, buyer);
+        invoice = issued;
+        qc.setQueryData(orderInvoiceKey(order.id), issued);
+      } catch (err) {
+        // Tiền mặt đã thu thành công trên server: giữ nguyên biên nhận để không thu tiền lần hai;
+        // thu ngân vẫn có thể tra cứu hoặc bấm phát hành tại màn Hóa đơn điện tử.
+        console.warn('Failed to auto-issue invoice after cash confirmation:', err);
+      }
+
+      return { ...confirmed, invoice };
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: CASHIER_FEED_KEY });
@@ -88,3 +107,15 @@ export const useOrderInvoice = (orderId: number) =>
     retry: false,
     refetchOnWindowFocus: false,
   });
+
+/** Cho phép thu ngân chủ động tạo/phát hành bổ sung nếu đơn đã thanh toán chưa có hóa đơn Issued. */
+export function useIssueOrderInvoice(orderId: number) {
+  const qc = useQueryClient();
+  return useMutation<InvoiceDetail, Error, Partial<InvoiceRequestInput> | undefined>({
+    mutationFn: (buyer) => paymentApi.ensureIssuedInvoice(orderId, buyer),
+    onSuccess: (issued) => {
+      qc.setQueryData(orderInvoiceKey(orderId), issued);
+      void qc.invalidateQueries({ queryKey: ['payment', 'invoices-me'] });
+    },
+  });
+}

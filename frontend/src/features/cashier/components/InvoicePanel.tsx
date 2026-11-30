@@ -1,13 +1,22 @@
-import { ArrowLeft, FileText, RefreshCw } from 'lucide-react';
-import { isApiError } from '@/shared/api';
+import { useState } from 'react';
+import { ArrowLeft, Download, FileCheck, FileText, RefreshCw } from 'lucide-react';
+import { isApiError, paymentApi } from '@/shared/api';
 import { formatVnd, parseUtc } from '@/shared/lib';
 import { Badge, Button, Skeleton } from '@/shared/ui';
-import { useOrderInvoice } from '../hooks/useCashier';
+import { useIssueOrderInvoice, useOrderInvoice } from '../hooks/useCashier';
 import { PAYMENT_METHOD_LABEL } from '../model';
 
 const dateTime = (iso: string) => {
   const d = parseUtc(iso);
   return d ? d.toLocaleString('vi-VN', { hour12: false }) : '—';
+};
+
+const INVOICE_STATUS_LABEL: Record<string, string> = {
+  Issued: 'Đã phát hành',
+  Requested: 'Chờ phát hành',
+  Cancelled: 'Đã hủy',
+  Replaced: 'Đã thay thế',
+  Adjusted: 'Đã điều chỉnh',
 };
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -19,16 +28,51 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
-/** Hóa đơn điện tử mock của một đơn đã thanh toán. Chỉ đọc dữ liệu: đóng/mở không gửi lại yêu cầu thanh toán. */
+/** Hóa đơn điện tử của một đơn đã thanh toán. Mở/đóng/tải lại chỉ đọc dữ liệu (GET), không bao giờ gửi lại thanh toán. */
 export function InvoicePanel({ orderId, onBack }: { orderId: number; onBack: () => void }) {
   const q = useOrderInvoice(orderId);
+  const issueMutation = useIssueOrderInvoice(orderId);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const inv = q.data;
+  const notFound = q.isError && isApiError(q.error) && q.error.code === 'INVOICE_NOT_FOUND';
+
+  const handleDownloadPdf = async () => {
+    if (!inv) return;
+    setDownloadError(null);
+    setDownloading(true);
+    try {
+      const blob = await paymentApi.downloadInvoice(inv.id);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `invoice_${inv.invoiceNumber ?? inv.id}.pdf`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      setDownloadError(e instanceof Error ? e.message : 'Không thể tải file PDF hóa đơn.');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <section aria-label="Hóa đơn điện tử" className="space-y-4">
-      <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="size-4" aria-hidden />} onClick={onBack}>
-        Quay lại
-      </Button>
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="size-4" aria-hidden />} onClick={onBack}>
+          Quay lại
+        </Button>
+        {inv?.status === 'Issued' && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={downloading}
+            leftIcon={<Download className="size-4" aria-hidden />}
+            onClick={() => void handleDownloadPdf()}
+          >
+            Tải PDF
+          </Button>
+        )}
+      </div>
 
       {q.isPending && (
         <div className="space-y-3" aria-busy aria-label="Đang tải hóa đơn">
@@ -41,10 +85,33 @@ export function InvoicePanel({ orderId, onBack }: { orderId: number; onBack: () 
         <div role="alert" className="rounded-lg border border-error/30 bg-error-soft p-4 text-error-strong">
           <p className="font-medium">Không mở được hóa đơn</p>
           <p className="text-body">{isApiError(q.error) ? q.error.message : 'Vui lòng thử lại.'}</p>
-          <Button className="mt-3" variant="outline" size="sm" leftIcon={<RefreshCw className="size-4" aria-hidden />} onClick={() => void q.refetch()}>
-            Thử lại
-          </Button>
+          {issueMutation.isError && (
+            <p className="mt-1 text-caption">
+              {isApiError(issueMutation.error) ? issueMutation.error.message : issueMutation.error.message}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" leftIcon={<RefreshCw className="size-4" aria-hidden />} onClick={() => void q.refetch()}>
+              Thử lại
+            </Button>
+            {notFound && (
+              <Button
+                size="sm"
+                loading={issueMutation.isPending}
+                leftIcon={<FileCheck className="size-4" aria-hidden />}
+                onClick={() => issueMutation.mutate({ buyerName: paymentApi.DEFAULT_RETAIL_BUYER_NAME })}
+              >
+                Phát hành hóa đơn bán lẻ
+              </Button>
+            )}
+          </div>
         </div>
+      )}
+
+      {downloadError && (
+        <p role="alert" className="rounded-md bg-error-soft p-2 text-caption text-error-strong">
+          {downloadError}
+        </p>
       )}
 
       {inv && (
@@ -53,20 +120,36 @@ export function InvoicePanel({ orderId, onBack }: { orderId: number; onBack: () 
             <div>
               <p className="flex items-center gap-2 font-heading text-h4 text-gray-900">
                 <FileText className="size-5 text-primary-600" aria-hidden />
-                Hóa đơn {inv.invoiceNumber}
+                Hóa đơn {inv.invoiceNumber ?? `#${inv.id}`}
               </p>
               <p className="text-caption text-gray-600">
-                Ký hiệu {inv.symbol} · Mẫu {inv.templateCode} · Mã tra cứu {inv.lookupCode}
+                Ký hiệu {inv.symbol ?? '—'} · Mẫu {inv.templateCode ?? '—'} · Mã tra cứu {inv.lookupCode ?? '—'}
               </p>
             </div>
-            <Badge tone="success">{inv.status === 'Issued' ? 'Đã phát hành' : inv.status}</Badge>
+            <Badge tone={inv.status === 'Issued' ? 'success' : inv.status === 'Requested' ? 'warning' : 'neutral'}>
+              {INVOICE_STATUS_LABEL[inv.status] ?? inv.status}
+            </Badge>
           </div>
 
+          {inv.status === 'Requested' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning-soft p-3 text-body text-warning-strong">
+              <span>Hóa đơn đang chờ phát hành số điện tử.</span>
+              <Button
+                size="sm"
+                loading={issueMutation.isPending}
+                leftIcon={<FileCheck className="size-4" aria-hidden />}
+                onClick={() => issueMutation.mutate(undefined)}
+              >
+                Phát hành ngay
+              </Button>
+            </div>
+          )}
+
           <dl className="rounded-md bg-gray-50 p-3">
-            <Row label="Đơn" value={inv.orders.map((o) => `#${o.orderCode}`).join(', ')} />
-            <Row label="Giao dịch" value={`#${inv.paymentId}`} />
+            <Row label="Đơn" value={inv.orders.length > 0 ? inv.orders.map((o) => `#${o.orderCode}`).join(', ') : `#${orderId}`} />
+            <Row label="Giao dịch" value={inv.paymentId > 0 ? `#${inv.paymentId}` : '—'} />
             <Row label="Thanh toán lúc" value={dateTime(inv.paidAt)} />
-            <Row label="Phương thức" value={PAYMENT_METHOD_LABEL[inv.paymentMethod]} />
+            <Row label="Phương thức" value={PAYMENT_METHOD_LABEL[inv.paymentMethod] ?? inv.paymentMethod} />
             <Row label="Trạng thái thanh toán" value={inv.paymentStatus === 'Success' ? 'Thành công' : inv.paymentStatus} strong />
             <Row label="Người mua" value={inv.buyerName} />
             {inv.email && <Row label="Email" value={inv.email} />}
@@ -110,7 +193,6 @@ export function InvoicePanel({ orderId, onBack }: { orderId: number; onBack: () 
               Trước VAT {formatVnd(inv.subtotalAmount)} · VAT {inv.vatRate}% {formatVnd(inv.vatAmount)}
             </p>
           </dl>
-
         </div>
       )}
     </section>

@@ -1,10 +1,12 @@
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
+import { isTerminalOrderStatus } from '@/shared/lib';
 import type { OrderDetail, Payment, PaymentOrderAllocation } from '@/shared/types';
-import { db } from '../db';
+import { db, nowNaive, type MockInvoiceRecord } from '../db';
 import {
-  assertCounterPayable, assertOnlinePayable, createGatewayPayment, isGatewayMethod, livePendingPaymentOf, reconcilePayment,
+  assertCounterPayable, assertOnlinePayable, buildInvoiceDetail, createGatewayPayment, createRequestedInvoice,
+  isGatewayMethod, issueExistingInvoice, livePendingPaymentOf, reconcilePayment, successfulPaymentOf,
 } from '../payment-service';
-import { fail, guardedV1, ok, readJson, url, envelopeError } from '../utils';
+import { fail, guardedV1, ok, readJson, requireAuth, url, envelopeError } from '../utils';
 import { MOCK_BRANCH } from './branch';
 import { accountFromRequest, type MockAccount } from './identity';
 
@@ -170,6 +172,91 @@ function readablePayment(request: Request, rawId: unknown): Payment {
   return reconcilePayment(payment); // Pending quá hạn → Expired; đơn đã trả nơi khác → Cancelled
 }
 
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
+function invoiceView(rec: MockInvoiceRecord) {
+  const detail = buildInvoiceDetail(rec);
+  return {
+    id: detail.id,
+    orderId: rec.orderIds[0] ?? null,
+    invoiceNumber: detail.invoiceNumber ?? null,
+    symbol: detail.symbol ?? null,
+    templateCode: detail.templateCode ?? null,
+    buyerName: detail.buyerName,
+    buyerTaxCode: detail.buyerTaxCode ?? null,
+    buyerAddress: detail.buyerAddress ?? null,
+    email: detail.email ?? null,
+    subtotalAmount: money(detail.subtotalAmount),
+    vatRate: detail.vatRate.toFixed(2),
+    vatAmount: money(detail.vatAmount),
+    totalAmount: money(detail.totalAmount),
+    grossAmount: money(detail.grossAmount),
+    discountAmount: money(detail.discountAmount),
+    deliveryFee: money(detail.deliveryFee),
+    lookupCode: detail.lookupCode ?? null,
+    pdfUrl: detail.pdfUrl ?? null,
+    status: detail.status,
+    relatedInvoiceId: detail.relatedInvoiceId ?? null,
+    relationType: detail.relationType ?? null,
+    paymentId: detail.paymentId || null,
+    paymentMethod: detail.paymentId ? detail.paymentMethod : null,
+    paymentStatus: detail.paymentId ? detail.paymentStatus : null,
+    paidAt: detail.paymentId ? detail.paidAt : null,
+    createdBy: rec.createdBy ?? null,
+    issuedAt: detail.issuedAt ?? null,
+    createdAt: detail.createdAt,
+    orders: detail.orders,
+    items: detail.items.map((it) => ({
+      id: it.id,
+      invoiceId: it.invoiceId,
+      lineNo: it.lineNo,
+      description: it.description,
+      unit: it.unit ?? null,
+      quantity: String(it.quantity),
+      unitPrice: money(it.unitPrice),
+      amount: money(it.amount),
+      vatRate: it.vatRate.toFixed(2),
+    })),
+  };
+}
+
+function handleCreateInvoice(request: Request, body: unknown) {
+  requireAuth(request);
+  const caller = accountFromRequest(request);
+  if (!isRecord(body)) fail(400, 'VALIDATION_ERROR', 'Body phải là đối tượng JSON');
+
+  const rawOrderId = body.order_id ?? body.orderId;
+  const orderId = typeof rawOrderId === 'number' ? rawOrderId : Number(rawOrderId);
+  if (!Number.isInteger(orderId) || orderId < 1) fail(400, 'VALIDATION_ERROR', 'order_id không hợp lệ');
+
+  const order = db.orders.find((o) => o.id === orderId);
+  if (!order) fail(404, 'ORDER_NOT_FOUND', `Không tìm thấy đơn hàng #${orderId}`);
+  if (caller?.roleName === 'Customer' && order.userId !== caller.id) {
+    fail(404, 'ORDER_NOT_FOUND', `Không tìm thấy đơn hàng #${orderId}`);
+  }
+  if (order.status === 'Cancelled' || order.status === 'Rejected') {
+    fail(409, 'ORDER_NOT_INVOICEABLE', `Đơn hàng #${orderId} đã hủy hoặc từ chối, không thể xuất hóa đơn`);
+  }
+
+  const rawBuyerName = body.buyer_name ?? body.buyerName;
+  const buyerName = typeof rawBuyerName === 'string' && rawBuyerName.trim() ? rawBuyerName.trim() : 'Khách lẻ';
+  const rawTax = body.buyer_tax_code ?? body.buyerTaxCode;
+  const buyerTaxCode = typeof rawTax === 'string' && rawTax.trim() ? rawTax.trim() : undefined;
+  const rawAddr = body.buyer_address ?? body.buyerAddress;
+  const buyerAddress = typeof rawAddr === 'string' && rawAddr.trim() ? rawAddr.trim() : undefined;
+  const rawEmail = body.email;
+  const email = typeof rawEmail === 'string' && rawEmail.trim() ? rawEmail.trim() : undefined;
+  if (email && !EMAIL_REGEX.test(email)) fail(400, 'VALIDATION_ERROR', 'Email nhận hóa đơn không hợp lệ');
+
+  const created = createRequestedInvoice(
+    [order],
+    { buyerName, buyerTaxCode, buyerAddress, email },
+    caller?.id ?? 'GUEST_CUSTOMER',
+    nowNaive(),
+  );
+  return ok(invoiceView(created), null, { status: 201 });
+}
+
 export const paymentV1Handlers = [
   // POST /payments — Idempotency-Key bắt buộc. Số tiền do server quyết định: allocated_amount chỉ để đối chiếu với đơn.
   http.post(
@@ -271,13 +358,30 @@ export const paymentV1Handlers = [
 
   http.get(url('/payments'), guardedV1(({ request }) => {
     const caller = authenticated(request);
-    if (!['Staff', 'Manager', 'Admin'].includes(caller.roleName)) return envelopeError(403, 'FORBIDDEN', 'Không có quyền xem danh sách payment');
     const query = new URL(request.url).searchParams;
-    const orderId = query.get('order_id');
+    const orderIdRaw = query.get('order_id') ?? query.get('orderId');
     const status = query.get('status');
+    const isStaff = ['Staff', 'Manager', 'Admin'].includes(caller.roleName);
+    if (!orderIdRaw) {
+      if (!isStaff) return envelopeError(403, 'FORBIDDEN', 'Không có quyền xem danh sách payment');
+    } else {
+      const targetOrderId = Number(orderIdRaw);
+      if (!Number.isSafeInteger(targetOrderId) || targetOrderId < 1) {
+        return envelopeError(400, 'VALIDATION_ERROR', 'order_id không hợp lệ');
+      }
+      if (!isStaff) {
+        const order = db.orders.find((o) => o.id === targetOrderId);
+        const ownsPayment = db.payments.some(
+          (p) => p.createdBy === caller.id && allocationsOf(p).some((a) => a.orderId === targetOrderId),
+        );
+        if ((!order || order.userId !== caller.id) && !ownsPayment) {
+          return envelopeError(404, 'ORDER_NOT_FOUND', `Không tìm thấy đơn hàng #${targetOrderId}`);
+        }
+      }
+    }
     const rows = db.payments.filter((payment) => {
       const allocations = allocationsOf(payment);
-      return (!status || payment.status === status) && (!orderId || allocations.some((allocation) => allocation.orderId === Number(orderId)));
+      return (!status || payment.status === status) && (!orderIdRaw || allocations.some((allocation) => allocation.orderId === Number(orderIdRaw)));
     }).map((payment) => ({ payment: paymentView(payment), allocations: allocationsOf(payment).map(allocationView) }));
     return ok(rows, { page: 1, size: rows.length, total: rows.length, totalPages: rows.length ? 1 : 0 });
   })),
@@ -288,6 +392,222 @@ export const paymentV1Handlers = [
     guardedV1(({ request, params }) => {
       const payment = readablePayment(request, params.id);
       return ok({ payment: paymentView(payment), allocations: allocationsOf(payment).map(allocationView) });
+    }),
+  ),
+
+  // ── Invoices v1 (/invoices) ───────────────────────────────────────────
+  http.post(
+    url('/invoices'),
+    guardedV1(async ({ request }) => handleCreateInvoice(request, await readJson(request))),
+  ),
+
+  http.post(
+    url('/invoices/requests'),
+    guardedV1(async ({ request }) => handleCreateInvoice(request, await readJson(request))),
+  ),
+
+  http.get(
+    url('/invoices/me'),
+    guardedV1(({ request }) => {
+      requireAuth(request);
+      const caller = accountFromRequest(request);
+      const userId = caller?.id ?? 'GUEST_CUSTOMER';
+      const q = new URL(request.url).searchParams;
+      const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
+      const size = Math.max(1, Number(q.get('size') ?? 20) || 20);
+      const matched = db.invoices.filter(
+        (r) =>
+          r.createdBy === userId ||
+          r.orderIds.some((oId) => db.orders.find((o) => o.id === oId)?.userId === userId),
+      );
+      const slice = matched.slice((page - 1) * size, page * size);
+      return ok(slice.map(invoiceView), {
+        page,
+        size,
+        totalItems: matched.length,
+        totalPages: Math.ceil(matched.length / size),
+      });
+    }),
+  ),
+
+  http.get(
+    url('/invoices/:id/pdf'),
+    guardedV1(({ params }) => {
+      const id = Number(params.id);
+      const rec = Number.isInteger(id) ? db.invoices.find((r) => r.invoice.id === id) : undefined;
+      if (!rec) fail(404, 'RESOURCE_NOT_FOUND', `Không tìm thấy hóa đơn #${String(params.id)}`);
+      const bytes = new TextEncoder().encode(`%PDF-1.4\n% Mock VAT Invoice #${rec.invoice.id} (${rec.invoice.invoiceNumber ?? 'DRAFT'})\n%%EOF`);
+      return new HttpResponse(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="invoice_${rec.invoice.id}.pdf"`,
+        },
+      });
+    }),
+  ),
+
+  http.post(
+    url('/invoices/:id/issue'),
+    guardedV1(({ request, params }) => {
+      requireAuth(request);
+      const caller = accountFromRequest(request);
+
+      const id = Number(params.id);
+      const rec = Number.isInteger(id) ? db.invoices.find((r) => r.invoice.id === id) : undefined;
+      if (!rec) fail(404, 'RESOURCE_NOT_FOUND', `Không tìm thấy hóa đơn #${String(params.id)}`);
+
+      if (caller && caller.roleName === 'Customer') {
+        const owns =
+          rec.createdBy === caller.id ||
+          rec.orderIds.some((oId) => db.orders.find((o) => o.id === oId)?.userId === caller.id);
+        if (!owns) fail(403, 'FORBIDDEN', 'Bạn không có quyền phát hành hóa đơn này');
+      }
+
+      if (rec.invoice.status === 'Issued') {
+        return ok(invoiceView(rec));
+      }
+      if (rec.invoice.status !== 'Requested') {
+        fail(409, 'INVALID_INVOICE_STATUS', `Chỉ có thể phát hành hóa đơn ở trạng thái Requested (trạng thái: ${rec.invoice.status})`);
+      }
+
+      let primaryPayment: Payment | undefined;
+      for (const orderId of rec.orderIds) {
+        const p = successfulPaymentOf(orderId);
+        const order = db.orders.find((o) => o.id === orderId);
+        const orderPaid = order?.paymentStatus === 'Paid' || order?.paymentStatus === 'Partially_Refunded';
+        if (!p && !orderPaid) {
+          fail(409, 'PAYMENT_NOT_COMPLETED', `Đơn hàng #${orderId} chưa có giao dịch thanh toán thành công nên chưa thể phát hành hóa đơn`);
+        }
+        primaryPayment ??= p ?? (orderPaid && order ? {
+          id: 0,
+          branchId: order.branchId,
+          paymentMethod: order.paidOnline ? 'VNPay' : 'Cash',
+          amount: order.finalAmount,
+          refundedAmount: 0,
+          status: 'Success',
+          paidAt: order.completedAt ?? order.updatedAt,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+        } : undefined);
+      }
+
+      const issued = issueExistingInvoice(rec, primaryPayment!, nowNaive());
+      return ok(invoiceView(issued));
+    }),
+  ),
+
+  http.get(
+    url('/invoices/:id'),
+    guardedV1(({ request, params }) => {
+      requireAuth(request);
+      const caller = accountFromRequest(request);
+      const id = Number(params.id);
+      const rec = Number.isInteger(id) ? db.invoices.find((r) => r.invoice.id === id) : undefined;
+      if (!rec) fail(404, 'RESOURCE_NOT_FOUND', `Không tìm thấy hóa đơn #${String(params.id)}`);
+      if (caller?.roleName === 'Customer') {
+        const owns =
+          rec.createdBy === caller.id ||
+          rec.orderIds.some((oId) => db.orders.find((o) => o.id === oId)?.userId === caller.id);
+        if (!owns) fail(404, 'RESOURCE_NOT_FOUND', `Không tìm thấy hóa đơn #${String(params.id)}`);
+      }
+      return ok(invoiceView(rec));
+    }),
+  ),
+
+  http.get(
+    url('/invoices'),
+    guardedV1(({ request }) => {
+      requireAuth(request);
+      const caller = accountFromRequest(request);
+      const q = new URL(request.url).searchParams;
+      const rawOrderId = q.get('order_id') ?? q.get('orderId');
+      const status = q.get('status');
+      const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
+      const size = Math.max(1, Number(q.get('size') ?? 20) || 20);
+
+      if (rawOrderId !== null) {
+        const orderId = Number(rawOrderId);
+        if (rawOrderId.trim() === '' || !Number.isInteger(orderId) || orderId < 1) {
+          fail(400, 'VALIDATION_ERROR', 'order_id không hợp lệ');
+        }
+        const order = db.orders.find((o) => o.id === orderId);
+        if (!order || (caller?.roleName === 'Customer' && order.userId !== caller.id)) {
+          fail(404, 'ORDER_NOT_FOUND', `Không tìm thấy đơn ${orderId}`);
+        }
+        if (isTerminalOrderStatus(order.status) && order.paymentStatus === 'Unpaid' && !successfulPaymentOf(orderId)) {
+          fail(409, 'PAYMENT_NOT_COMPLETED', `Đơn ${order.orderCode} chưa có giao dịch thanh toán thành công nên chưa có hóa đơn`);
+        }
+        const successPayment = successfulPaymentOf(orderId);
+        const orderPaid = order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially_Refunded';
+        if (!successPayment && !orderPaid && status !== 'Requested') {
+          fail(409, 'PAYMENT_NOT_COMPLETED', `Đơn ${order.orderCode} chưa có giao dịch thanh toán thành công nên chưa có hóa đơn`);
+        }
+        const matched = db.invoices.filter(
+          (r) =>
+            r.orderIds.includes(orderId) &&
+            r.invoice.status !== 'Cancelled' &&
+            r.invoice.status !== 'Replaced' &&
+            (!status || r.invoice.status === status),
+        );
+        return ok(matched.map(invoiceView), {
+          page: 1,
+          size: matched.length || size,
+          totalItems: matched.length,
+          totalPages: matched.length ? 1 : 0,
+        });
+      }
+
+      if (caller?.roleName === 'Customer') {
+        fail(403, 'FORBIDDEN', 'Không có quyền xem toàn bộ danh sách hóa đơn');
+      }
+
+      const rawBranchId = q.get('branch_id');
+      const requestedBranch = rawBranchId ? Number(rawBranchId) : null;
+      let effectiveBranch: number | null = requestedBranch;
+      if (caller && caller.roleName !== 'Admin') {
+        const ownBranch = db.staffProfiles.find((s) => s.userId === caller.id && s.status === 'Active')?.branchId ?? 1;
+        if (requestedBranch !== null && requestedBranch !== ownBranch) {
+          fail(403, 'FORBIDDEN_BRANCH', `Bạn chỉ được phép truy cập hóa đơn chi nhánh #${ownBranch}`);
+        }
+        effectiveBranch = ownBranch;
+      }
+
+      const keyword = q.get('q')?.trim().toLowerCase() ?? '';
+      const fromDate = q.get('from_date');
+      const toDate = q.get('to_date');
+
+      const resolveInvoiceBranch = (r: MockInvoiceRecord): number => {
+        if (r.paymentId) {
+          const p = db.payments.find((x) => x.id === r.paymentId);
+          if (p) return p.branchId;
+        }
+        const firstOrder = r.orderIds[0] ? db.orders.find((o) => o.id === r.orderIds[0]) : undefined;
+        return firstOrder?.branchId ?? 1;
+      };
+
+      const matched = [...db.invoices]
+        .reverse()
+        .filter((r) => {
+          if (status && r.invoice.status !== status) return false;
+          if (effectiveBranch !== null && resolveInvoiceBranch(r) !== effectiveBranch) return false;
+          if (keyword) {
+            const hay = `${r.invoice.invoiceNumber ?? ''} ${r.invoice.buyerName ?? ''} ${r.invoice.buyerTaxCode ?? ''} ${r.invoice.lookupCode ?? ''}`.toLowerCase();
+            if (!hay.includes(keyword)) return false;
+          }
+          const day = (r.invoice.issuedAt ?? r.invoice.createdAt ?? '').slice(0, 10);
+          if (fromDate && day && day < fromDate) return false;
+          if (toDate && day && day > toDate) return false;
+          return true;
+        });
+
+      const slice = matched.slice((page - 1) * size, page * size);
+      return ok(slice.map(invoiceView), {
+        page,
+        size,
+        totalItems: matched.length,
+        totalPages: matched.length ? Math.ceil(matched.length / size) : 0,
+      });
     }),
   ),
 ];

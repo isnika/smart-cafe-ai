@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, Banknote } from 'lucide-react';
+import { AlertTriangle, Banknote, FileText } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PATHS } from '@/app/routes';
@@ -10,6 +10,7 @@ import type { OrderDetail } from '@/shared/types';
 import { Badge, Button, Modal, Skeleton } from '@/shared/ui';
 import { newKey } from '@/features/online-order/payment';
 import { useCurrentCashierShift } from '@/features/cashier/hooks/useCashier';
+import { InvoicePanel } from '@/features/cashier/components/InvoicePanel';
 import { useChangeOrderStatus, useOrder } from '../hooks/useOrders';
 import { advanceLabel, cancelTarget, nextAdvanceStatus, STATUS_LABEL, timeLabel, whereLabel } from '../status';
 
@@ -55,6 +56,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [codModalOpen, setCodModalOpen] = useState(false);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
 
   // Lấy ca thu ngân hiện tại để xác nhận COD
   const shiftQuery = useCurrentCashierShift();
@@ -84,6 +86,11 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
         cashierShiftId: shiftId,
         cashReceived: order.finalAmount,
       });
+      try {
+        await paymentApi.ensureIssuedInvoice(order.id, { buyerName: paymentApi.DEFAULT_RETAIL_BUYER_NAME });
+      } catch (err) {
+        console.warn('Failed to auto-issue invoice after COD confirmation:', err);
+      }
       return confirmed;
     },
     onSuccess: () => {
@@ -121,12 +128,28 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
           <section aria-label="Tài chính" className="rounded-lg border border-gray-200 bg-white p-5">
             <h2 className="text-h3">{whereLabel(order)} · Tài chính &amp; kiểm soát</h2>
             <div className="mt-3 rounded-md border border-accent-200 bg-accent-50 p-4">
-              <p className="font-semibold text-accent-700">
-                {formatVnd(order.finalAmount)} · {PAYMENT_LABEL[order.paymentStatus]}
-              </p>
-              <p className="mt-1 text-caption text-gray-600">
-                Đơn #{order.orderCode} · {whereLabel(order)}. Thanh toán độc lập với trạng thái chế biến.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-accent-700">
+                    {formatVnd(order.finalAmount)} · {PAYMENT_LABEL[order.paymentStatus]}
+                  </p>
+                  <p className="mt-1 text-caption text-gray-600">
+                    Đơn #{order.orderCode} · {whereLabel(order)}. Thanh toán độc lập với trạng thái chế biến.
+                  </p>
+                </div>
+                {(order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially_Refunded') &&
+                  order.status !== 'Cancelled' &&
+                  order.status !== 'Rejected' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<FileText className="size-4" aria-hidden />}
+                      onClick={() => setInvoiceModalOpen(true)}
+                    >
+                      Xem / Xuất hóa đơn điện tử
+                    </Button>
+                  )}
+              </div>
             </div>
           </section>
 
@@ -268,6 +291,15 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
             Hệ thống sẽ cập nhật trạng thái sang <strong>Đã thanh toán</strong> và cho phép bạn bấm &quot;Xác nhận đã giao&quot;.
           </p>
         </div>
+      </Modal>
+
+      <Modal
+        open={invoiceModalOpen}
+        onClose={() => setInvoiceModalOpen(false)}
+        title="Hóa đơn điện tử"
+        size="lg"
+      >
+        <InvoicePanel orderId={order.id} onBack={() => setInvoiceModalOpen(false)} />
       </Modal>
 
       <Modal

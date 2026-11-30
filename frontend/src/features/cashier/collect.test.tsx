@@ -70,34 +70,52 @@ describe('Thu tiền tại quầy → payment mock → e-invoice', () => {
     fireEvent.click(confirmButton(dialog));
     expect(await within(dialog).findByText(`Đã thu tiền đơn #${order.orderCode} thành công`)).toBeTruthy();
 
-    // Trạng thái thật ở "backend" mock: payment Success, đơn Paid, đúng 1 hóa đơn
+    // Trạng thái thật ở "backend" mock: payment Success, đơn Paid, đúng 1 hóa đơn bán lẻ "Khách lẻ" đã phát hành
     expect(posts()).toHaveLength(2);
     expect(paymentCreates()).toHaveLength(1);
     expect(cashPayments()).toEqual([expect.objectContaining({ paymentMethod: 'Cash', cashierShiftId: 1, status: 'Success', amount: order.finalAmount, changeAmount: 5_000 })]);
     expect(dbOrder(order.id).paymentStatus).toBe('Paid');
-    expect(cashInvoices()).toHaveLength(0);
+    expect(cashInvoices()).toHaveLength(1);
+    expect(cashInvoices()[0]!.invoice).toMatchObject({ status: 'Issued', buyerName: 'Khách lẻ', totalAmount: order.finalAmount });
 
     // Danh sách Thu ngân lấy lại từ API: card của đơn đã thu biến mất, ô tìm kiếm còn dùng được
     await waitFor(() => expect(cardOf(order.orderCode)).toBeNull());
     expect(screen.getByRole('searchbox')).toBeTruthy();
 
-    // Đóng/mở receipt không phát sinh request payment mới
+    // Mở xem hóa đơn điện tử ngay trên biên nhận rồi quay lại/đóng không phát sinh request payment mới
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem hóa đơn điện tử' }));
+    expect(await within(dialog).findByText(/^Hóa đơn SC-/)).toBeTruthy();
+    expect(within(dialog).getByText('Khách lẻ')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }));
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xong' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(posts()).toHaveLength(2);
     expect(cashPayments()).toHaveLength(1);
-    expect(cashInvoices()).toHaveLength(0);
+    expect(cashInvoices()).toHaveLength(1);
   });
 
-  it('thông tin hóa đơn không tham gia payload cash payment', async () => {
+  it('thông tin người mua nhập tại quầy được gửi tới POST /invoices rồi POST /invoices/{id}/issue (không trộn vào payload payment)', async () => {
     const { order, dialog } = await openBill();
     enterCash(dialog, order.finalAmount);
     fireEvent.click(within(dialog).getByLabelText('Ghi thông tin người mua trên hóa đơn'));
     fireEvent.change(within(dialog).getByLabelText('Tên người mua'), { target: { value: 'Công ty ABC' } });
     fireEvent.change(within(dialog).getByLabelText('Email nhận hóa đơn'), { target: { value: 'abc@example.com' } });
+    fireEvent.change(within(dialog).getByLabelText('Mã số thuế'), { target: { value: '0101234567' } });
+    fireEvent.change(within(dialog).getByLabelText('Địa chỉ'), { target: { value: '123 Nguyễn Trãi, Hà Nội' } });
     fireEvent.click(confirmButton(dialog));
     expect(await screen.findByText(`Đã thu tiền đơn #${order.orderCode} thành công`)).toBeTruthy();
     expect(db.invoiceRequests).toEqual({});
+    expect(cashInvoices()).toHaveLength(1);
+    expect(cashInvoices()[0]!.invoice).toMatchObject({
+      status: 'Issued',
+      buyerName: 'Công ty ABC',
+      email: 'abc@example.com',
+      buyerTaxCode: '0101234567',
+      buyerAddress: '123 Nguyễn Trãi, Hà Nội',
+    });
+    expect(requests.filter((r) => r === 'POST /api/invoices')).toHaveLength(1);
+    expect(requests.filter((r) => /^POST \/api\/invoices\/\d+\/issue$/.test(r))).toHaveLength(1);
   });
 
   it('bấm xác nhận liên tục → chỉ một giao dịch; nút khóa + aria-busy trong lúc request đang chạy', async () => {
@@ -196,7 +214,11 @@ describe('Thu tiền tại quầy → payment mock → e-invoice', () => {
 
   it('hóa đơn lỗi → báo lỗi + Thử lại; không bao giờ gửi thanh toán', async () => {
     const paid = db.orders.find((o) => o.orderSource === 'Online' && o.paymentStatus === 'Paid' && o.status !== 'Completed')!;
-    server.use(http.get(url('/payment/invoices'), () => HttpResponse.json({ message: 'Giao dịch chưa có hóa đơn', code: 'INVOICE_NOT_FOUND' }, { status: 404 })));
+    server.use(
+      http.get(url('/invoices'), () =>
+        HttpResponse.json({ success: false, error: { message: 'Giao dịch chưa có hóa đơn', code: 'INVOICE_NOT_FOUND' }, trace_id: 't-inv' }, { status: 404 }),
+      ),
+    );
     const { dialog } = await openBill(paid.id);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xem hóa đơn điện tử' }));
     expect((await within(dialog).findByRole('alert')).textContent).toContain('Giao dịch chưa có hóa đơn');
