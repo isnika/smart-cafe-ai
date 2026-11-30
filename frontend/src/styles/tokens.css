@@ -1308,6 +1308,16 @@ h4 {
     margin-top: 0.6rem;
   }
 
+  .customer-hero__festive-banner {
+    top: 1.45rem;
+    left: 39%;
+    gap: 0.2rem;
+    padding: 0.25rem 0.45rem;
+    font-size: 0.62rem;
+    transform: rotate(-9deg);
+    transform-origin: left center;
+  }
+
   .customer-hero__product-grid {
     grid-template-columns: 1fr;
     gap: 0.5rem;
