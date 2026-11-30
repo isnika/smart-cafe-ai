@@ -41,6 +41,8 @@ export interface ChatCompletionResponse {
 export interface AIRecommendationRequest {
   mode: 'personalized' | 'similar';
   productId?: number;
+  /** AI schema requires a boolean when the field is present; false is the default. */
+  discovery?: boolean;
   topK: number;
 }
 
@@ -129,12 +131,15 @@ export async function getRecommendations(input: AIRecommendationRequest, branchI
     headers: { 'X-Branch-Id': String(branchId) },
     snake: true,
   };
+  // Keep compatibility with older intelligence-service images that forward
+  // nullable DTO fields to FastAPI. `discovery: null` is invalid there.
+  const requestBody = { discovery: false, ...input };
   let payload: unknown;
   try {
-    payload = await http.post<unknown>(`${AI}/recommendation`, input, options);
+    payload = await http.post<unknown>(`${AI}/recommendation`, requestBody, options);
   } catch (error) {
     if (!canFallbackToAiService(error)) throw error;
-    payload = await http.post<unknown>(`${AI_DIRECT}/api/recommendation`, input, { ...options, baseUrl: '' });
+    payload = await http.post<unknown>(`${AI_DIRECT}/api/recommendation`, requestBody, { ...options, baseUrl: '' });
   }
   return decodeAiResponse<AIRecommendationResponse>(payload);
 }
