@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Coffee } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { PATHS } from "@/app/routes";
 
 /** Màu nhấn nâu của link phụ (trùng outline focus trong tokens.css). Đổi 1 chỗ này nếu có token riêng. */
 export const authLinkMuted =
@@ -12,12 +13,16 @@ export const authLinkAccent =
 
 function BrandLogo() {
   return (
-    <div className="mb-6 flex items-center justify-center gap-3">
+    <Link
+      to={PATHS.home}
+      className="mb-6 flex items-center justify-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a9683b]"
+      aria-label="Smart Cafe - trang chủ"
+    >
       <span className="grid size-10 place-items-center rounded-lg bg-[#a9683b] text-white">
         <Coffee className="size-5" aria-hidden />
       </span>
       <span className="text-h3 font-semibold text-gray-900">Smart Cafe</span>
-    </div>
+    </Link>
   );
 }
 

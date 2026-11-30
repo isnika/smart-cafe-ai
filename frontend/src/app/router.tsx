@@ -36,18 +36,12 @@ import ManagerForecastPage from "@/features/manager-forecast/pages/ManagerForeca
 import StaffDashboardPage from "@/features/staff-dashboard/pages/StaffDashboardPage";
 import StaffCheckinPage from "@/features/staff-checkin/pages/StaffCheckinPage";
 import StaffTablesPage from "@/features/staff-tables/pages/StaffTablesPage";
-import CashierVatInvoicesPage from "@/features/invoices/pages/CashierVatInvoicesPage";
-import {
-  AdminVatInvoicesPage,
-  ManagerVatInvoicesPage,
-} from "@/features/invoices/pages/ManagerAdminVatInvoicesPage";
 import { AdminDashboardPage, AdminBranchesPage, AdminTablesPage, AdminUsersPage, AdminProductsPage, AdminCategoriesPage, AdminBranchMenusPage } from "@/features/admin/pages/AdminPages";
 import { AdminRevenuePage } from "@/features/admin/pages/AdminRevenuePage";
 import { StaffLeavePage, ManagerLeavePage } from "@/features/workforce/LeavePages";
 import { ScheduleManagementPage } from "@/features/workforce/ScheduleManagementPage";
 import OrderManagementPage from "@/features/orders/pages/OrderManagementPage";
 import IngredientsPage from "@/features/manager-inventory/pages/IngredientsPage";
-import RecipesPage from "@/features/manager-inventory/pages/RecipesPage";
 
 // Trang xem design system: chỉ tồn tại khi chạy dev
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -130,7 +124,6 @@ export const routes: RouteObject[] = [
             element: <StaffDashboardPage />,
           },
           { path: PATHS.staffQueue, element: <OrderQueuePage /> },
-          { path: PATHS.staffInvoices, element: <CashierVatInvoicesPage /> },
           { path: PATHS.staffOrder, element: <OrderDetailPage /> },
           { path: PATHS.staffCheckin, element: <StaffCheckinPage /> },
           { path: PATHS.staffLeave, element: <StaffLeavePage /> },
@@ -147,11 +140,9 @@ export const routes: RouteObject[] = [
         children: [
           { path: PATHS.manager, element: <ManagerDashboardPage /> },
           { path: PATHS.managerOrders, element: <OrderManagementPage /> },
-          { path: PATHS.managerInvoices, element: <ManagerVatInvoicesPage /> },
           { path: PATHS.managerReviews, element: <ReviewModerationPage /> },
           { path: PATHS.managerInventory, element: <InventoryPage /> },
           { path: PATHS.managerIngredients, element: <IngredientsPage /> },
-          { path: PATHS.managerRecipes, element: <RecipesPage /> },
           { path: PATHS.managerForecast, element: <ManagerForecastPage /> },
           { path: PATHS.managerLeave, element: <ManagerLeavePage /> },
           { path: PATHS.managerSchedules, element: <ScheduleManagementPage /> },
@@ -168,7 +159,6 @@ export const routes: RouteObject[] = [
           { path: PATHS.admin, element: <AdminDashboardPage /> },
           { path: PATHS.adminRevenue, element: <AdminRevenuePage /> },
           { path: PATHS.adminOrders, element: <OrderManagementPage /> },
-          { path: PATHS.adminInvoices, element: <AdminVatInvoicesPage /> },
           { path: PATHS.adminReviews, element: <ReviewModerationPage /> },
           { path: PATHS.adminBranches, element: <AdminBranchesPage /> },
           { path: PATHS.adminTables, element: <AdminTablesPage /> },
@@ -177,7 +167,6 @@ export const routes: RouteObject[] = [
           { path: PATHS.adminCategories, element: <AdminCategoriesPage /> },
           { path: PATHS.adminMenus, element: <AdminBranchMenusPage /> },
           { path: PATHS.adminIngredients, element: <IngredientsPage /> },
-          { path: PATHS.adminRecipes, element: <RecipesPage /> },
           { path: PATHS.adminSchedules, element: <ScheduleManagementPage /> },
         ],
       },

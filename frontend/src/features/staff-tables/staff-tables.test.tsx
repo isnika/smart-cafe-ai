@@ -62,6 +62,15 @@ const tile = (name: string) => screen.queryByRole('listitem', { name });
 const tablesLoaded = () => screen.findByRole('list', { name: 'Danh sách bàn' });
 
 describe('Trang Bàn & phiên bàn (Thu ngân)', () => {
+  it('shows the occupied-table count in the orange sidebar badge', async () => {
+    addSession(2, 'Active');
+    renderApp('/staff/tables');
+
+    const tablesLink = (await screen.findAllByRole('link', { name: /Bàn & phiên/ }))[0]!;
+    await waitFor(() => expect(tablesLink.textContent).toContain('1'));
+    expect(tablesLink.querySelector('.bg-accent-500')).toBeTruthy();
+  });
+
   it('mock đăng nhập Staff thiếu branchId vẫn tải bàn từ branch mặc định', async () => {
     const prevConfig = window.__SMART_CAFE_CONFIG__;
     window.__SMART_CAFE_CONFIG__ = { ...window.__SMART_CAFE_CONFIG__, useMock: true };

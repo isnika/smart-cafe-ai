@@ -2,10 +2,6 @@ import type {
   AIForecast, AIRecommendation, ChatMessage, ChatSession, Ingredient, Inventory, InventoryLog, Invoice, InvoiceItem, InvoiceRequestInput, MenuProduct, OrderDetail, Payment, PaymentOrderAllocation,
   LeaveRequest, ProductVariant, Schedule, Shift, StaffProfile, Table, TableSession, Timekeeping,
 } from '@/shared/types';
-import type {
-  InvoiceProviderConfigItem,
-  InvoiceRequestDetail,
-} from '@/shared/api/invoice-request';
 import { BRANCH_ID, seedProducts, seedTables, type SeedProduct } from './fixtures';
 import { buildForecastSeed } from './forecast-seed';
 import { buildInventorySeed } from './inventory-seed';
@@ -20,7 +16,6 @@ export interface MockInvoiceRecord {
   paymentId: number;
   orderIds: number[];
   items: InvoiceItem[];
-  createdBy?: string | null;
 }
 
 /** Giỏ QR server-side (spec "4. Order / Giỏ hàng"): một giỏ Active cho mỗi (phiên bàn, client key). */
@@ -107,12 +102,6 @@ export interface MockDb {
   invoices: MockInvoiceRecord[];
   /** Thông tin người mua khách xin lúc tạo giao dịch cổng thanh toán; dùng khi giao dịch thành công. paymentId → input. */
   invoiceRequests: Record<number, InvoiceRequestInput>;
-  /** Danh sách yêu cầu xuất hóa đơn VAT theo workflow chuẩn (PENDING -> PROCESSING -> ISSUED...). */
-  vatInvoiceRequests: InvoiceRequestDetail[];
-  /** Cấu hình nhà cung cấp hóa đơn điện tử VAT cho Admin. */
-  invoiceProviders: InvoiceProviderConfigItem[];
-  /** Bộ nhớ đối soát nhà cung cấp mô phỏng (providerRef -> invoiceNumber). */
-  mockProviderIssuedByRef: Record<string, { invoiceNumber: string; lookupCode: string; issuedAt: string }>;
   /** "branchId:variantId" – không có key = CÒN HÀNG (đúng quy ước của types.ts). */
   unavailableVariants: Set<string>;
   /** Kho: nguyên liệu, tồn kho theo chi nhánh (có version cho optimistic locking) và nhật ký biến động. */
@@ -157,102 +146,6 @@ const createDb = (): MockDb => {
     allocations: [],
     invoices: [],
     invoiceRequests: {},
-    vatInvoiceRequests: [],
-    invoiceProviders: [
-      {
-        id: 1,
-        providerCode: 'MOCK',
-        providerName: 'Mock E-Invoice Provider (Mô phỏng kiểm thử)',
-        branchId: null,
-        enabled: true,
-        isActiveDefault: true,
-        credentialsConfigured: true,
-        apiBaseUrl: 'mock://smartcafe-einvoice',
-        sellerName: 'CÔNG TY TNHH SMART CAFÉ AI VIỆT NAM',
-        sellerTaxCode: '0318889999',
-        sellerAddress: '68 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh',
-        sellerPhone: '02838221199',
-        sellerEmail: 'einvoice@smartcafe.vn',
-        invoiceSymbol: '1C26TAA',
-        templateCode: '1/001',
-        defaultFoodVatRate: 8,
-        defaultServiceVatRate: 8,
-        mockMode: 'SUCCESS',
-        timeoutMs: 10000,
-        updatedBy: null,
-        updatedAt: null,
-      },
-      {
-        id: 2,
-        providerCode: 'MISA_MEINVOICE',
-        providerName: 'MISA meInvoice',
-        branchId: null,
-        enabled: false,
-        isActiveDefault: false,
-        credentialsConfigured: false,
-        apiBaseUrl: 'https://testapi.meinvoice.vn',
-        sellerName: 'CÔNG TY TNHH SMART CAFÉ AI VIỆT NAM',
-        sellerTaxCode: '0318889999',
-        sellerAddress: '68 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh',
-        sellerPhone: '02838221199',
-        sellerEmail: 'einvoice@smartcafe.vn',
-        invoiceSymbol: '1C26TMM',
-        templateCode: '1/001',
-        defaultFoodVatRate: 8,
-        defaultServiceVatRate: 8,
-        mockMode: 'SUCCESS',
-        timeoutMs: 15000,
-        updatedBy: null,
-        updatedAt: null,
-      },
-      {
-        id: 3,
-        providerCode: 'VIETTEL_SINVOICE',
-        providerName: 'Viettel S-Invoice',
-        branchId: null,
-        enabled: false,
-        isActiveDefault: false,
-        credentialsConfigured: false,
-        apiBaseUrl: 'https://api-vinvoice.viettel.vn',
-        sellerName: 'CÔNG TY TNHH SMART CAFÉ AI VIỆT NAM',
-        sellerTaxCode: '0318889999',
-        sellerAddress: '68 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh',
-        sellerPhone: '02838221199',
-        sellerEmail: 'einvoice@smartcafe.vn',
-        invoiceSymbol: '1C26TVT',
-        templateCode: '1/001',
-        defaultFoodVatRate: 8,
-        defaultServiceVatRate: 8,
-        mockMode: 'SUCCESS',
-        timeoutMs: 15000,
-        updatedBy: null,
-        updatedAt: null,
-      },
-      {
-        id: 4,
-        providerCode: 'VNPT_INVOICE',
-        providerName: 'VNPT Invoice',
-        branchId: null,
-        enabled: false,
-        isActiveDefault: false,
-        credentialsConfigured: false,
-        apiBaseUrl: 'https://portaltool-miennam.vnpt-invoice.com.vn',
-        sellerName: 'CÔNG TY TNHH SMART CAFÉ AI VIỆT NAM',
-        sellerTaxCode: '0318889999',
-        sellerAddress: '68 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh',
-        sellerPhone: '02838221199',
-        sellerEmail: 'einvoice@smartcafe.vn',
-        invoiceSymbol: '1C26TVP',
-        templateCode: '1/001',
-        defaultFoodVatRate: 8,
-        defaultServiceVatRate: 8,
-        mockMode: 'SUCCESS',
-        timeoutMs: 15000,
-        updatedBy: null,
-        updatedAt: null,
-      },
-    ],
-    mockProviderIssuedByRef: {},
     unavailableVariants: new Set([availKey(BRANCH_ID, 41)]), // Matcha hết hàng
     ingredients: inv.ingredients,
     inventory: inv.inventory,

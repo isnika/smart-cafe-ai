@@ -112,8 +112,12 @@ describe('Các route cũ vẫn hoạt động', () => {
     renderApp(`/dine-in/table/${TABLE_CODE}`);
     expect(await screen.findByText('Smart Cafe QR Ordering')).toBeTruthy();
     cleanup();
-    renderApp('/login');
+    const { router } = renderApp('/login');
     expect((await screen.findAllByText('Đăng nhập')).length).toBeGreaterThan(0);
+    const brandLink = screen.getByRole('link', { name: 'Smart Cafe - trang chủ' });
+    expect(brandLink.getAttribute('href')).toBe('/home');
+    fireEvent.click(brandLink);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
   });
 
   it('/staff/queue khi chưa đăng nhập vẫn chuyển về /login', async () => {

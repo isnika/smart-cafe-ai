@@ -1,4 +1,4 @@
-import type { ChangeOrderStatusInput, CreateOrderInput, ListOrdersParams, OrderDetail, Page } from '@/shared/types';
+import type { ChangeOrderStatusInput, CreateOrderInput, FulfillmentType, ListOrdersParams, OrderDetail, OrderSource, OrderStatus, Page } from '@/shared/types';
 import { http } from './http';
 import { guestHeaders, HEADER_IDEMPOTENCY_KEY } from './guest';
 
@@ -415,6 +415,21 @@ export interface RevenueReportParams {
   orderSource?: 'Online' | 'QR' | 'POS';
   fulfillmentType?: 'Delivery' | 'Pickup' | 'Dine_In';
 }
+
+export interface OrderSummary {
+  totalOrders: number;
+  completedOrders: number;
+  totalRevenue: number;
+  byStatus: { status: OrderStatus; count: number }[];
+  bySource: { orderSource: OrderSource; count: number }[];
+  byFulfillment: { fulfillmentType: FulfillmentType; count: number }[];
+}
+
+export const getOrderSummary = (branchId: number, from: string, to: string, signal?: AbortSignal) =>
+  http.get<OrderSummary>('/orders/summary', {
+    query: { branch_id: branchId, from, to },
+    signal,
+  });
 
 const revenueQuery = (params?: RevenueReportParams) => ({
   branch_id: params?.branchId,
