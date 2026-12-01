@@ -48,6 +48,9 @@ export default defineConfig({
       '/orders': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
         changeOrigin: true,
+        // `/orders` is also a customer SPA route. Let document navigations reach
+        // Vite's SPA fallback while proxying API requests such as `/orders/me`.
+        bypass: (req) => req.headers.accept?.includes('text/html') ? req.url : undefined,
         rewrite: (path) => path.replace(/^\/orders/, '/api/v1/orders'),
       },
       '/orders-svc': {
