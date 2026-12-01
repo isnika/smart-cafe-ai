@@ -4,6 +4,7 @@ import { to } from '@/app/routes';
 import { useAuthStore } from '@/features/auth/store';
 import { PAYMENT_STATUS_LABEL, orderKindLabel, trackingStatusLabel } from '@/features/online-order/tracking';
 import { engagementApi, myOrderApi } from '@/shared/api';
+import { RepayOrderButton } from '@/features/online-order/components/RepayOrderButton';
 import { formatVnd } from '@/shared/lib';
 import type { MyOrderSummary } from '@/shared/api/order-me.types';
 import type { OrderStatus, PaymentStatus } from '@/shared/types';
@@ -95,6 +96,7 @@ export function OrderHistoryCard({ order, now }: Props) {
             {PAYMENT_STATUS_LABEL[order.paymentStatus]}
           </Badge>
           <div className="flex items-center gap-2">
+            <RepayOrderButton order={order} now={now} />
             {(order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially_Refunded') &&
               order.status !== 'Cancelled' &&
               order.status !== 'Rejected' && (

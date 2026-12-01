@@ -49,3 +49,26 @@ it('không khẳng định chưa đánh giá khi không tải được dữ li�
   mount();
   expect(await screen.findByRole('link', { name: 'Xem đánh giá đơn #42' })).toBeTruthy();
 });
+
+it('hiện nút thanh toán lại cho đơn Online chưa thanh toán còn hạn', async () => {
+  mount({
+    ...order,
+    branchId: 1,
+    orderSource: 'Online',
+    status: 'Pending_Payment',
+    paymentStatus: 'Unpaid',
+    expiresAt: '2099-01-01T00:00:00Z',
+  });
+
+  expect(await screen.findByRole('button', { name: 'Thanh toán lại đơn #42' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Thanh toán lại đơn #42' })?.textContent).toContain('Thanh toán lại');
+});
+
+it('không hiện nút thanh toán lại cho đơn đã thanh toán hoặc đã hết hạn', () => {
+  mount({ ...order, branchId: 1, orderSource: 'Online', status: 'Pending_Payment', paymentStatus: 'Paid', expiresAt: '2099-01-01T00:00:00Z' });
+  expect(screen.queryByRole('button', { name: 'Thanh toán lại đơn #42' })).toBeNull();
+
+  cleanup();
+  mount({ ...order, branchId: 1, orderSource: 'Online', status: 'Pending_Payment', paymentStatus: 'Unpaid', expiresAt: '2020-01-01T00:00:00Z' });
+  expect(screen.queryByRole('button', { name: 'Thanh toán lại đơn #42' })).toBeNull();
+});

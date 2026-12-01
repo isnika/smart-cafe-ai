@@ -7,6 +7,7 @@ import { cn } from '@/shared/lib/cn';
 import { Button, Modal } from '@/shared/ui';
 import { cancelAffordance } from '../cancel';
 import { describeCancelError, useCancelOrder, type CancelFailure } from '../hooks/useCancelOrder';
+import { RepayOrderButton } from './RepayOrderButton';
 
 type Notice = { tone: 'success' | 'warning'; message: string };
 
@@ -95,9 +96,12 @@ export function CancelOrderSection({ order }: { order: MyOrderDetail }) {
       {affordance === 'cancel' && (
         <section aria-label="Hủy đơn" className="rounded-lg border border-primary-100 bg-white p-4">
           <p className="mb-3 text-body text-gray-600">Đơn chưa thanh toán nên bạn có thể hủy khi quán chưa xác nhận.</p>
-          <Button variant="outline" onClick={() => setOpen(true)}>
-            Hủy đơn
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setOpen(true)}>
+              Hủy đơn
+            </Button>
+            <RepayOrderButton order={order} />
+          </div>
         </section>
       )}
 

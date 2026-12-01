@@ -99,7 +99,9 @@ describe('hiển thị nút Hủy', () => {
     await signIn('customer@smartcafe.vn');
     const o = onlineOrder('Pending_Payment', 'Unpaid');
     await open(o.id);
-    expect(cancelButton()).toBeTruthy();
+    const section = screen.getByRole('region', { name: 'Hủy đơn' });
+    expect(within(section).getByRole('button', { name: 'Hủy đơn' })).toBeTruthy();
+    expect(within(section).getByRole('button', { name: `Thanh toán lại đơn #${o.orderCode}` })).toBeTruthy();
     expect(screen.queryByText(/liên hệ quán/)).toBeNull();
   });
 
