@@ -343,8 +343,8 @@ class RevenueForecastService:
             )
 
     def forecast(self, start_date: str, days: int = 1) -> dict:
-        if not 1 <= days <= 90:
-            raise ValueError("days phải nằm trong khoảng 1 đến 90")
+        if days != 1:
+            raise ValueError("Revenue forecasting chỉ hỗ trợ dự báo ngày kế tiếp (days=1).")
         requested_start = pd.Timestamp(start_date).normalize()
         self._validate_future_target(requested_start)
         final_date = requested_start + pd.Timedelta(days=days - 1)

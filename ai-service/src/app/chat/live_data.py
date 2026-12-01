@@ -328,7 +328,12 @@ class OperationalDataClient:
         url = self.settings.data_api_base_url + "/" + self.settings.data_api_catalog_path.lstrip("/")
         # The Spring contract uses lower-case intent names (for example
         # ``product_price``), while the internal enum is upper-case.
-        params: dict[str, str | int] = {"q": query, "intent": intent.value.lower()}
+        params: dict[str, str | int] = {"intent": intent.value.lower()}
+        # A menu/recommendation request asks for the whole current catalog;
+        # sending the natural-language sentence as q would turn it into a
+        # product-name filter and commonly return zero rows.
+        if intent not in {Intent.MENU_QUERY, Intent.PRODUCT_RECOMMENDATION} and query.strip():
+            params["q"] = query
         if branch_id is not None:
             params["branch_id"] = branch_id
         try:

@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { PATHS, to } from "@/app/routes";
 import { VatInvoiceRequestWidget } from "@/features/online-order/components/CustomerOrderInvoiceSection";
+import { deliveryInfoFromOrder } from "@/features/orders/components/deliveryInfo";
 import { invoiceRequestApi } from "@/shared/api";
 import type { InvoiceRequestPreview } from "@/shared/api/invoice-request";
 import { formatVnd } from "@/shared/lib";
@@ -144,6 +145,7 @@ export default function CounterPaymentPage() {
             paymentId={paidCheck.data?.paymentId}
             orderId={order.id}
             sessionCode={meta.sessionCode ?? null}
+            deliveryInfo={deliveryInfoFromOrder(order)}
           />
         )}
 

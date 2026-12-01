@@ -4,6 +4,7 @@ import type {
   CashierShift,
   CloseCashierShiftInput,
   CreateRefundInput,
+  DeliveryInfoSnapshot,
   InvoiceDetail,
   InvoiceItem,
   InvoiceOrderRef,
@@ -83,6 +84,22 @@ const num = (v: unknown): number | null => {
 };
 const numOr0 = (v: unknown): number => num(v) ?? 0;
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+const fulfillment = (v: unknown): DeliveryInfoSnapshot['fulfillmentType'] =>
+  v === 'Delivery' || v === 'Pickup' || v === 'Dine_In' ? v : null;
+
+export function toDeliveryInfoSnapshot(raw: unknown): DeliveryInfoSnapshot {
+  const r: Loose = isRecord(raw) ? raw : {};
+  return {
+    orderId: num(r.orderId ?? r.order_id ?? r.id),
+    orderCode: str(r.orderCode ?? r.order_code),
+    fulfillmentType: fulfillment(r.fulfillmentType ?? r.fulfillment_type),
+    deliveryName: str(r.deliveryName ?? r.delivery_name),
+    deliveryPhone: str(r.deliveryPhone ?? r.delivery_phone),
+    deliveryAddress: str(r.deliveryAddress ?? r.delivery_address),
+    deliveryNote: str(r.deliveryNote ?? r.delivery_note ?? r.note),
+  };
+}
 
 function toPaymentAllocation(raw: unknown, fallbackPaymentId: number): PaymentOrderAllocation {
   const a: Loose = isRecord(raw) ? raw : {};
@@ -228,15 +245,20 @@ export function toInvoiceDetail(raw: unknown): InvoiceDetail {
   let orders: InvoiceOrderRef[] = rawOrders
     .filter(isRecord)
     .map((o) => {
-      const oId = numOr0(o.id ?? o.orderId);
-      return { id: oId, orderCode: str(o.orderCode) ?? String(oId) };
+      const oId = numOr0(o.id ?? o.orderId ?? o.order_id);
+      return { id: oId, orderCode: str(o.orderCode ?? o.order_code) ?? String(oId) };
     });
   if (orders.length === 0) {
-    const singleOrderId = num(r.orderId);
+    const singleOrderId = num(r.orderId ?? r.order_id);
     if (singleOrderId !== null) {
-      orders = [{ id: singleOrderId, orderCode: str(r.orderCode) ?? String(singleOrderId) }];
+      orders = [{ id: singleOrderId, orderCode: str(r.orderCode ?? r.order_code) ?? String(singleOrderId) }];
     }
   }
+
+  const rawDeliveryInfos = r.deliveryInfos ?? r.delivery_infos;
+  const deliveryInfos = Array.isArray(rawDeliveryInfos)
+    ? rawDeliveryInfos.filter(isRecord).map(toDeliveryInfoSnapshot)
+    : [];
 
   const rawItems = Array.isArray(r.items) ? r.items : [];
   const items: InvoiceItem[] = rawItems.filter(isRecord).map((it, idx) => {
@@ -284,6 +306,7 @@ export function toInvoiceDetail(raw: unknown): InvoiceDetail {
     paymentStatus: ((str(r.paymentStatus) ?? 'Success') as PaymentGatewayStatus),
     paidAt: str(r.paidAt) ?? str(r.issuedAt) ?? str(r.createdAt) ?? '',
     orders,
+    deliveryInfos,
     items,
     grossAmount: num(r.grossAmount) ?? grossFallback,
     discountAmount: numOr0(r.discountAmount),

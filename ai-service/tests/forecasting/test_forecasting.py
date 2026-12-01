@@ -298,6 +298,10 @@ def test_http_contract_for_all_endpoints(fixture_service, monkeypatch):
         "/api/forecasting",
         json={"start_date": "2025-04-01", "days": 1, "branch_id": 1},
     )
+    revenue_multi_day = client.post(
+        "/api/forecasting",
+        json={"start_date": "2025-04-01", "days": 2, "branch_id": 1},
+    )
     products = client.post(
         "/api/forecasting/products",
         json={"target_date": "2025-04-01", "branch_id": 1},
@@ -307,6 +311,7 @@ def test_http_contract_for_all_endpoints(fixture_service, monkeypatch):
         json={"target_date": "2025-04-01", "branch_id": 1},
     )
     assert revenue.status_code == 200
+    assert revenue_multi_day.status_code == 422
     assert products.status_code == 200
     assert inventory.status_code == 200
     assert revenue.json()["metadata"]["branch_id"] == 1

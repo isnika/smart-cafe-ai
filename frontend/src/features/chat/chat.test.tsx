@@ -29,11 +29,11 @@ const renderAt = (path = '/menu') => {
 const input = () => screen.getByRole('textbox', { name: 'Nhập tin nhắn' }) as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
 const pressEnter = () => fireEvent.keyDown(input(), { key: 'Enter' });
-const panel = () => screen.queryByRole('region', { name: 'Trợ lý AI' });
+const panel = () => screen.queryByRole('region', { name: 'Trợ lý AI Smart Cafe' });
 const log = () => screen.getByRole('log', { name: /Tin nhắn/ });
 const openPanel = async () => {
   renderAt();
-  fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý AI' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mở Trợ lý AI Smart Cafe' }));
   await waitFor(() => expect(input().disabled).toBe(false));
 };
 
@@ -52,15 +52,15 @@ const sessionReply = (sessionId: number, content: string, answer: string) => ({
 describe('FloatingChatBox', () => {
   it('mở/đóng được và giữ panel khi chuyển trang', async () => {
     renderAt('/');
-    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý AI' }));
-    expect(await screen.findByText(/Mình là trợ lý AI của quán/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Trợ lý AI Smart Cafe' }));
+    expect(await screen.findByText(/Mình là Trợ lý AI Smart Cafe của quán/)).toBeTruthy();
 
     await current.router.navigate('/home');
     await waitFor(() => expect(current.router.state.location.pathname).toBe('/home'));
     expect(panel()).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Chuyển nhân viên/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đóng trợ lý AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng Trợ lý AI Smart Cafe' }));
     expect(panel()).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe('FloatingChatBox', () => {
     expect(within(log()).queryByText(/Mình có thể gợi ý/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Quay lại phiên chat với AI' }));
-    expect(await within(log()).findByText(/Mình là trợ lý AI của quán/)).toBeTruthy();
+    expect(await within(log()).findByText(/Mình là Trợ lý AI Smart Cafe của quán/)).toBeTruthy();
     const newSessionId = Number(localStorage.getItem(storedSessionKey!));
     expect(newSessionId).not.toBe(aiSessionId);
   });
@@ -131,8 +131,8 @@ describe('FloatingChatBox', () => {
     pressEnter();
     expect(await within(log()).findByText('AI: Xin chào')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đóng trợ lý AI' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng Trợ lý AI Smart Cafe' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Trợ lý AI Smart Cafe' }));
     expect(await within(log()).findByText('Xin chào')).toBeTruthy();
     expect(calls).toBe(1);
   });

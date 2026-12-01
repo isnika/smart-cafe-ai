@@ -30,6 +30,7 @@ TRUNCATE TABLE smart_cafe_order_db.Orders;
 TRUNCATE TABLE smart_cafe_inventory_db.Inventories;
 TRUNCATE TABLE smart_cafe_inventory_db.Ingredients;
 TRUNCATE TABLE smart_cafe_inventory_db.Suppliers;
+DELETE FROM smart_cafe_inventory_db.Recipes;
 
 TRUNCATE TABLE smart_cafe_engagement_db.Loyalty_Cards;
 TRUNCATE TABLE smart_cafe_engagement_db.Vouchers;
@@ -408,8 +409,25 @@ INSERT INTO Inventories (branch_id, ingredient_id, quantity_in_stock, reserved_q
 (1, 9, 80000.000, 0, 15000.000, 0.0250),
 (1, 10, 50000.000, 0, 10000.000, 0.1200),
 (1, 11, 30000.000, 0, 5000.000, 0.0600),
-(1, 12, 25000.000, 0, 5000.000, 0.0900)
+(1, 12, 25000.000, 0, 5000.000, 0.0900),
+(1, 13, 20000.000, 0, 1000.000, 0.1500),
+(1, 14, 30000.000, 0, 1000.000, 0.0800),
+(1, 15, 20000.000, 0, 500.000, 0.2000),
+(1, 16, 20000.000, 0, 500.000, 0.2200)
 ON DUPLICATE KEY UPDATE quantity_in_stock=VALUES(quantity_in_stock);
+
+-- Recipes consumed by the live order history above. Keeping these rows in the
+-- main seed makes the inventory forecasting snapshot usable without requiring
+-- a second manual seed step.
+INSERT INTO Recipes (variant_id, ingredient_id, quantity_required) VALUES
+(1, 1, 20.000), (1, 9, 15.000),
+(4, 1, 28.000), (4, 3, 45.000),
+(5, 1, 15.000), (5, 3, 40.000), (5, 4, 60.000),
+(7, 1, 20.000), (7, 3, 30.000), (7, 4, 40.000),
+(9, 1, 20.000), (9, 3, 30.000), (9, 9, 10.000),
+(10, 1, 20.000), (10, 3, 30.000), (10, 14, 50.000),
+(11, 1, 25.000), (11, 3, 40.000), (11, 14, 70.000)
+ON DUPLICATE KEY UPDATE quantity_required=VALUES(quantity_required);
 
 -- ----------------------------------------------------------------------------
 -- 7. ENGAGEMENT SERVICE (Hạng thẻ thành viên & Voucher khuyến mãi)
@@ -439,44 +457,43 @@ INSERT INTO Orders (
     sub_total, item_discount_amount, voucher_code, voucher_discount_amount, delivery_fee, vat_amount, final_amount,
     status, payment_status, completed_at, created_at
 ) VALUES
-(1, 'ORD-20261101-0001', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(1, 'ORD-20261125-0001', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  74000, 0, NULL, 0, 0, 6727, 74000,
- 'Completed', 'Paid', DATE_SUB(NOW(), INTERVAL 5 DAY), DATE_SUB(NOW(), INTERVAL 5 DAY)),
-(2, 'ORD-20261102-0002', 'usr_cust_002', NULL, 1, NULL, 'Online', 'Delivery',
+ 'Completed', 'Paid', '2026-11-25 10:20:00', '2026-11-25 10:05:00'),
+(2, 'ORD-20261127-0002', 'usr_cust_002', NULL, 1, NULL, 'Online', 'Delivery',
  'Trần Thị Bình', '0988333444', '68 Nguyễn Huệ, Q1', 10.7735, 106.7038,
  110000, 0, 'FREESHIP', 20000, 20000, 10000, 110000,
- 'Completed', 'Paid', DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
-(3, 'ORD-20261103-0003', 'usr_cust_001', 'usr_manager_002', 2, NULL, 'POS', 'Pickup',
+ 'Completed', 'Paid', '2026-11-27 11:25:00', '2026-11-27 11:10:00'),
+(3, 'ORD-20261128-0003', 'usr_cust_001', 'usr_manager_002', 2, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  84000, 0, NULL, 0, 0, 7636, 84000,
- 'Completed', 'Paid', DATE_SUB(NOW(), INTERVAL 2 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY)),
-(4, 'ORD-20261104-0004', 'usr_cust_002', NULL, 2, NULL, 'Online', 'Delivery',
+ 'Completed', 'Paid', '2026-11-28 09:35:00', '2026-11-28 09:20:00'),
+(4, 'ORD-20261129-0004', 'usr_cust_002', NULL, 2, NULL, 'Online', 'Delivery',
  'Trần Thị Bình', '0988333444', 'Landmark 81, Bình Thạnh', 10.7951, 106.7218,
  138000, 0, NULL, 0, 18000, 12545, 156000,
- 'Completed', 'Paid', DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_SUB(NOW(), INTERVAL 1 DAY)),
-(5, 'ORD-20261105-0005', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ 'Completed', 'Paid', '2026-11-29 14:20:00', '2026-11-29 14:05:00'),
+(5, 'ORD-20261130-0005', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  98000, 0, NULL, 0, 0, 8909, 98000,
- 'Completed', 'Paid', NOW(), NOW()),
+ 'Completed', 'Paid', '2026-11-30 08:50:00', '2026-11-30 08:35:00'),
 
 -- DEMO ONLY: branch 1 revenue-history fixture for forecasting; not real sales data.
--- Keep the existing relative-date demo orders above. These rows fill the missing
--- branch 1 business dates 2026-11-15..24, 2026-11-26, 2026-11-28 and 2026-11-29
--- when the seed is run on 2026-11-30 (the existing rows cover 11-25, 11-27 and 11-30).
+-- Branch 1 now has one completed order on every day from 2026-11-06 through
+-- 2026-11-30 (25 consecutive calendar days before the 2026-12-01 forecast date).
 (6, 'ORD-20261115-0006', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  58000, 0, NULL, 0, 0, 5272, 58000,
  'Completed', 'Paid', '2026-11-15 10:20:00', '2026-11-15 10:05:00'),
-(7, 'ORD-20261116-0007', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(7, 'ORD-20261116-0007', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  90000, 0, NULL, 0, 0, 8181, 90000,
  'Completed', 'Paid', '2026-11-16 11:25:00', '2026-11-16 11:10:00'),
-(8, 'ORD-20261117-0008', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(8, 'ORD-20261117-0008', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  39000, 0, NULL, 0, 0, 3545, 39000,
  'Completed', 'Paid', '2026-11-17 09:35:00', '2026-11-17 09:20:00'),
-(9, 'ORD-20261118-0009', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(9, 'ORD-20261118-0009', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  84000, 0, NULL, 0, 0, 7636, 84000,
  'Completed', 'Paid', '2026-11-18 14:20:00', '2026-11-18 14:05:00'),
@@ -484,7 +501,7 @@ INSERT INTO Orders (
  NULL, NULL, NULL, NULL, NULL,
  49000, 0, NULL, 0, 0, 4454, 49000,
  'Completed', 'Paid', '2026-11-19 08:50:00', '2026-11-19 08:35:00'),
-(11, 'ORD-20261120-0011', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(11, 'ORD-20261120-0011', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  49000, 0, NULL, 0, 0, 4454, 49000,
  'Completed', 'Paid', '2026-11-20 16:20:00', '2026-11-20 16:05:00'),
@@ -492,15 +509,15 @@ INSERT INTO Orders (
  NULL, NULL, NULL, NULL, NULL,
  29000, 0, NULL, 0, 0, 2636, 29000,
  'Completed', 'Paid', '2026-11-21 10:20:00', '2026-11-21 10:05:00'),
-(13, 'ORD-20261122-0013', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(13, 'ORD-20261122-0013', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  45000, 0, NULL, 0, 0, 4090, 45000,
  'Completed', 'Paid', '2026-11-22 12:25:00', '2026-11-22 12:10:00'),
-(14, 'ORD-20261123-0014', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(14, 'ORD-20261123-0014', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  78000, 0, NULL, 0, 0, 7090, 78000,
  'Completed', 'Paid', '2026-11-23 13:20:00', '2026-11-23 13:05:00'),
-(15, 'ORD-20261124-0015', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(15, 'ORD-20261124-0015', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  42000, 0, NULL, 0, 0, 3818, 42000,
  'Completed', 'Paid', '2026-11-24 15:20:00', '2026-11-24 15:05:00'),
@@ -508,14 +525,53 @@ INSERT INTO Orders (
  NULL, NULL, NULL, NULL, NULL,
  98000, 0, NULL, 0, 0, 8909, 98000,
  'Completed', 'Paid', '2026-11-26 09:20:00', '2026-11-26 09:05:00'),
-(17, 'ORD-20261128-0017', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+(17, 'ORD-20261128-0017', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  98000, 0, NULL, 0, 0, 8909, 98000,
  'Completed', 'Paid', '2026-11-28 17:20:00', '2026-11-28 17:05:00'),
 (18, 'ORD-20261129-0018', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
  NULL, NULL, NULL, NULL, NULL,
  29000, 0, NULL, 0, 0, 2636, 29000,
- 'Completed', 'Paid', '2026-11-29 11:20:00', '2026-11-29 11:05:00')
+ 'Completed', 'Paid', '2026-11-29 11:20:00', '2026-11-29 11:05:00'),
+
+-- 2026-11-06..14: complete the 25-day branch-1 history and add clear
+-- repeat signals for the two seeded customer profiles.
+(19, 'ORD-20261106-0019', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 29000, 0, NULL, 0, 0, 2636, 29000,
+ 'Completed', 'Paid', '2026-11-06 08:20:00', '2026-11-06 08:05:00'),
+(20, 'ORD-20261107-0020', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 45000, 0, NULL, 0, 0, 4090, 45000,
+ 'Completed', 'Paid', '2026-11-07 09:15:00', '2026-11-07 09:00:00'),
+(21, 'ORD-20261108-0021', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 49000, 0, NULL, 0, 0, 4454, 49000,
+ 'Completed', 'Paid', '2026-11-08 10:30:00', '2026-11-08 10:15:00'),
+(22, 'ORD-20261109-0022', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 42000, 0, NULL, 0, 0, 3818, 42000,
+ 'Completed', 'Paid', '2026-11-09 11:10:00', '2026-11-09 10:55:00'),
+(23, 'ORD-20261110-0023', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 48000, 0, NULL, 0, 0, 4363, 48000,
+ 'Completed', 'Paid', '2026-11-10 13:20:00', '2026-11-10 13:05:00'),
+(24, 'ORD-20261111-0024', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 39000, 0, NULL, 0, 0, 3545, 39000,
+ 'Completed', 'Paid', '2026-11-11 14:25:00', '2026-11-11 14:10:00'),
+(25, 'ORD-20261112-0025', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 58000, 0, NULL, 0, 0, 5272, 58000,
+ 'Completed', 'Paid', '2026-11-12 15:35:00', '2026-11-12 15:20:00'),
+(26, 'ORD-20261113-0026', 'usr_cust_002', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 90000, 0, NULL, 0, 0, 8181, 90000,
+ 'Completed', 'Paid', '2026-11-13 16:40:00', '2026-11-13 16:25:00'),
+(27, 'ORD-20261114-0027', 'usr_cust_001', 'usr_cashier_001', 1, NULL, 'POS', 'Pickup',
+ NULL, NULL, NULL, NULL, NULL,
+ 48000, 0, NULL, 0, 0, 4363, 48000,
+ 'Completed', 'Paid', '2026-11-14 17:20:00', '2026-11-14 17:05:00')
 ON DUPLICATE KEY UPDATE status=VALUES(status);
 
 INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, variant_name, quantity, unit_price, options_unit_total, discount_amount, note) VALUES
@@ -542,6 +598,20 @@ INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, var
 (19, 16, 5, 9, 'Cà phê trứng', 'Size M', 2, 49000, 0, 0, NULL),
 (20, 17, 6, 10, 'Cà phê cốt dừa', 'Size M', 2, 49000, 0, 0, NULL),
 (21, 18, 1, 1, 'Cà phê đen đá', 'Size M', 1, 29000, 0, 0, NULL)
+ON DUPLICATE KEY UPDATE quantity=VALUES(quantity);
+
+INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, variant_name, quantity, unit_price, options_unit_total, discount_amount, note) VALUES
+-- Items for the added 2026-11-06..14 orders. Product and variant IDs match
+-- the catalog and the recipes seeded below.
+(22, 19, 1, 1, 'Coffee Den Da', 'Size M', 1, 29000, 0, 0, NULL),
+(23, 20, 2, 4, 'Coffee Sua Da', 'Size L', 1, 45000, 0, 0, NULL),
+(24, 21, 5, 9, 'Coffee Trung', 'Size M', 1, 49000, 0, 0, NULL),
+(25, 22, 4, 7, 'Coffee Muoi', 'Size M', 1, 42000, 0, 0, NULL),
+(26, 23, 6, 10, 'Coffee Cot Dua', 'Size M', 1, 48000, 0, 0, NULL),
+(27, 24, 3, 5, 'Bac Xiu Sai Gon', 'Size M', 1, 39000, 0, 0, NULL),
+(28, 25, 1, 1, 'Coffee Den Da', 'Size M', 2, 29000, 0, 0, NULL),
+(29, 26, 2, 4, 'Coffee Sua Da', 'Size L', 2, 45000, 0, 0, NULL),
+(30, 27, 6, 10, 'Coffee Cot Dua', 'Size M', 1, 48000, 0, 0, NULL)
 ON DUPLICATE KEY UPDATE quantity=VALUES(quantity);
 
 SET FOREIGN_KEY_CHECKS = 1;

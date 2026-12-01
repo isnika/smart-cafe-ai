@@ -34,10 +34,12 @@ export function ForecastLineChart({ points }: { points: RevenuePoint[] }) {
   const step = Math.max(1, Math.ceil(n / MAX_LABELS));
 
   const forecastDays = points.filter((p) => p.isForecast);
+  const singleForecast = forecastDays.length === 1 ? forecastDays[0] : null;
   const hasActual = points.some((p) => p.actual !== null);
   const hasBand = !!bandPath;
   const total = forecastDays.reduce((s, p) => s + p.predicted, 0);
-  const summary = `Biểu đồ doanh thu: ${n} ngày, gồm lịch sử thực tế và dự báo ${forecastDays.length} ngày tới, tổng dự báo ${formatVnd(total)}.`;
+  const forecastLabel = forecastDays.length === 1 ? 'ngày kế tiếp' : `${forecastDays.length} ngày tới`;
+  const summary = `Biểu đồ doanh thu: ${n} ngày, gồm lịch sử thực tế và dự báo ${forecastLabel}, tổng dự báo ${formatVnd(total)}.`;
 
   return (
     <figure className="space-y-2">
@@ -54,6 +56,15 @@ export function ForecastLineChart({ points }: { points: RevenuePoint[] }) {
           </g>
         ))}
         {bandPath && <path d={bandPath} className="fill-primary-600/15" data-testid="forecast-band" />}
+        {singleForecast && (
+          <g>
+            <circle cx={xOf(points.indexOf(singleForecast))} cy={yOf(singleForecast.predicted)} r={11} className="fill-primary-600/10" />
+            <circle cx={xOf(points.indexOf(singleForecast))} cy={yOf(singleForecast.predicted)} r={6} className="fill-primary-600" />
+            <rect x={xOf(points.indexOf(singleForecast)) - 78} y={TOP} width={156} height={38} rx={6} className="fill-white stroke-primary-200" />
+            <text x={xOf(points.indexOf(singleForecast))} y={TOP + 14} textAnchor="middle" fontSize={10} className="fill-gray-600">Ngày kế tiếp</text>
+            <text x={xOf(points.indexOf(singleForecast))} y={TOP + 29} textAnchor="middle" fontSize={11} fontWeight="600" className="fill-primary-700">{formatVnd(singleForecast.predicted)}</text>
+          </g>
+        )}
         {firstForecast > 0 && (
           <g>
             <line x1={xOf(firstForecast)} x2={xOf(firstForecast)} y1={TOP} y2={TOP + plotH} className="stroke-gray-300" strokeDasharray="3 3" />
@@ -74,7 +85,7 @@ export function ForecastLineChart({ points }: { points: RevenuePoint[] }) {
             <g key={p.date}>
               <title>{tip}</title>
               <rect x={xOf(i) - slot / 2} y={TOP} width={slot} height={plotH} fill="transparent" />
-              {n <= 31 && <circle cx={xOf(i)} cy={yOf(p.predicted)} r={2.5} className="fill-primary-600" />}
+              {n <= 31 && n > 1 && <circle cx={xOf(i)} cy={yOf(p.predicted)} r={2.5} className="fill-primary-600" />}
               {i % step === 0 && <text x={xOf(i)} y={H - 8} textAnchor="middle" fontSize={10} className="fill-gray-500">{p.label}</text>}
             </g>
           );

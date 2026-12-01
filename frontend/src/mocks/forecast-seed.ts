@@ -2,9 +2,11 @@ import type { AIForecast, ForecastType, IsoDate } from '@/shared/types';
 import { BRANCH_ID } from './fixtures';
 import { buildInventorySeed, seedDailyUse } from './inventory-seed';
 
-/** Số ngày lịch sử và số ngày dự báo doanh thu mà seed phủ, tách biệt rõ với cửa sổ inventory 7 ngày. */
+/** Số ngày lịch sử và số ngày dự báo doanh thu mà seed phủ. */
 export const FORECAST_HISTORY_DAYS = 14;
-export const FORECAST_HORIZON_DAYS = 14;
+export const FORECAST_HORIZON_DAYS = 1;
+/** Inventory vẫn cần đủ 7 ngày để kiểm thử gợi ý nhập hàng. */
+export const INGREDIENT_FORECAST_HORIZON_DAYS = 7;
 
 export const MODEL_VERSION = 'forecast-v1.4.0';
 const REVENUE_TARGET_ID = 0; // theo contract: 0 = Revenue
@@ -70,7 +72,8 @@ export function buildForecastSeed(now: number = Date.now()): AIForecast[] {
   const rows: AIForecast[] = [];
   let id = 0;
   specs.forEach((spec, specIndex) => {
-    for (let offset = -FORECAST_HISTORY_DAYS; offset < FORECAST_HORIZON_DAYS; offset += 1) {
+    const horizon = spec.forecastType === 'Revenue' ? FORECAST_HORIZON_DAYS : INGREDIENT_FORECAST_HORIZON_DAYS;
+    for (let offset = -FORECAST_HISTORY_DAYS; offset < horizon; offset += 1) {
       const date = new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + offset);
       const trend = 1 + GROWTH_PER_DAY * offset;
       const predicted = roundTo(spec.base * spec.dow[date.getDay()] * trend, spec.step);

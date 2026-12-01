@@ -11,6 +11,7 @@ import { PageHeader } from "@/features/dine-in/components/PageHeader";
 import { placedOrderMeta, usePlacedOrders } from "@/features/dine-in/placed-orders";
 import { useDineInCartStore } from "@/features/dine-in/store";
 import { VatInvoiceRequestWidget } from "@/features/online-order/components/CustomerOrderInvoiceSection";
+import { deliveryInfoFromOrder } from "@/features/orders/components/deliveryInfo";
 import { PAYMENT_POLL_MS } from "../config";
 import { formatCountdown, useRemainingMs } from "../countdown";
 import { describePaymentError, gatewayPath } from "../hooks/useStartOnlinePayment";
@@ -201,6 +202,7 @@ export default function PaymentGatewayPage({ pollMs = PAYMENT_POLL_MS }: { pollM
           paymentId={data.payment.id}
           orderId={orderId}
           sessionCode={sessionCode}
+          deliveryInfo={placed ? deliveryInfoFromOrder(placed) : fetched.data ? deliveryInfoFromOrder(fetched.data) : null}
         />
       </Shell>
     );

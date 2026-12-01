@@ -110,8 +110,8 @@ export const intelligenceHandlers = [
       const branchId = intParam(new URL(request.url).searchParams, 'branch_id', true);
       if (branchId !== BRANCH_ID) fail(404, 'BRANCH_NOT_FOUND', `Không có chi nhánh ${branchId}`);
       const today = new Date();
-      // Keep the mock snapshot one day behind the browser date so the 14-day
-      // seed covers exactly [cutoff + 1, cutoff + 14].
+      // Keep the mock snapshot one day behind the browser date so the seed
+      // covers the single next-day forecast.
       const cutoffDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
       const cutoff = isoDateLocal(cutoffDate);
       const orders = Array.from({ length: FORECAST_HISTORY_DAYS }, (_, index) => {
@@ -149,7 +149,7 @@ export const intelligenceHandlers = [
       const days = body.days ?? 1;
       const branchId = body.branch_id;
       if (!ISO_DATE.test(start) || Number.isNaN(Date.parse(start))) invalid('start_date phải có dạng YYYY-MM-DD');
-      if (!Number.isInteger(days) || days < 1 || days > 90) invalid('days không hợp lệ');
+      if (days !== 1) invalid('Doanh thu chỉ hỗ trợ dự báo ngày kế tiếp (days=1)');
       if (!Number.isInteger(branchId) || (branchId ?? 0) < 1) invalid('branch_id không hợp lệ');
       const end = new Date(Date.parse(`${start}T00:00:00Z`) + (days - 1) * 86_400_000).toISOString().slice(0, 10);
       const rows = db.forecasts.filter((row) =>

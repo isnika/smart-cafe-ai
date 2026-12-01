@@ -117,7 +117,7 @@ function PaidReceipt({
   const p = result.payment;
   if (showInvoice)
     return (
-      <InvoicePanel orderId={order.id} onBack={() => setShowInvoice(false)} />
+      <InvoicePanel orderId={order.id} order={order} onBack={() => setShowInvoice(false)} />
     );
 
   return (
@@ -216,7 +216,7 @@ function BillBody({
 
   if (showInvoice)
     return (
-      <InvoicePanel orderId={order.id} onBack={() => setShowInvoice(false)} />
+      <InvoicePanel orderId={order.id} order={order} onBack={() => setShowInvoice(false)} />
     );
 
   const submit = () => {

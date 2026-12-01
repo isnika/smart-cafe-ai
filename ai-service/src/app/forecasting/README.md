@@ -20,7 +20,7 @@ POST /api/forecasting/inventory
 Request doanh thu:
 
 ```json
-{"start_date":"2026-10-19","days":3,"branch_id":1}
+{"start_date":"2026-10-19","days":1,"branch_id":1}
 ```
 
 Request product:
@@ -91,7 +91,7 @@ nhận là đã triển khai trong repository này.
 ## Thuật toán và đánh giá
 
 - Revenue features: calendar, lag 1/7/14, rolling mean 7/28 với shift trước
-  rolling; forecast nhiều bước dùng recursive predictions.
+  rolling; API chỉ trả dự báo doanh thu cho ngày kế tiếp từ lịch sử doanh thu.
 - Candidates: `SeasonalNaive`, `WeekdayMean8Weeks`, `RandomForestRegressor`,
   `ExtraTreesRegressor`, `HistGradientBoostingRegressor`.
 - Model chọn bằng rolling-origin validation; fold cuối giữ riêng làm test.

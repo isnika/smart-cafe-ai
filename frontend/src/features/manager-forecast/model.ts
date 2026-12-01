@@ -5,12 +5,12 @@ import { formatQty } from '@/features/manager-inventory/model';
 import { formatVnd } from '@/shared/lib';
 
 // ── Khoảng thời gian ──────────────────────────────────────────────────
-/** Revenue forecasting is currently requested and displayed as a 14-day horizon. */
-export const HORIZONS = [14] as const;
+/** Revenue forecasting is requested and displayed for the next day only. */
+export const HORIZONS = [1] as const;
 export type Horizon = (typeof HORIZONS)[number];
-export const DEFAULT_HORIZON: Horizon = 14;
+export const DEFAULT_HORIZON: Horizon = 1;
 /** Number of future revenue days requested from the AI API. */
-export const REVENUE_FORECAST_DAYS = 14;
+export const REVENUE_FORECAST_DAYS = 1 as const;
 /** Backward-compatible name for consumers that still import the forecast duration. */
 export const FORECAST_DAYS = REVENUE_FORECAST_DAYS;
 
@@ -18,7 +18,7 @@ export const FORECAST_DAYS = REVENUE_FORECAST_DAYS;
 export const HISTORY_DAYS = 14;
 /** AI service requires at least this many calendar days of revenue history. */
 export const MIN_HISTORY_DAYS = 14;
-/** Cửa sổ nhu cầu dùng để gợi ý nhập hàng, độc lập với forecast doanh thu 14 ngày. */
+/** Cửa sổ nhu cầu dùng để gợi ý nhập hàng, độc lập với forecast doanh thu ngày kế tiếp. */
 export const RESTOCK_WINDOW_DAYS = 7;
 /** Biểu đồ tiêu thụ nguyên liệu: số ngày thực tế gần nhất + số ngày dự báo hiển thị. */
 export const INGREDIENT_HISTORY_DAYS = 3;
@@ -57,8 +57,8 @@ export interface RevenuePoint {
 /** Cửa sổ của biểu đồ: HISTORY_DAYS ngày trước hôm nay → hết `horizon` ngày tương lai. */
 export function revenueSeries(rows: readonly AIForecast[], today: IsoDate, horizon: number): RevenuePoint[] {
   const from = addDays(today, -HISTORY_DAYS);
-  // Forecasting starts at data_cutoff_date + 1 (which may be tomorrow), so
-  // include the date at `today + horizon` to keep all 14 returned days visible.
+  // Forecasting starts at data_cutoff_date + 1. When the snapshot is complete
+  // through today, the one-day forecast is tomorrow, so include that boundary.
   const to = addDays(today, horizon);
   const byDate = new Map<IsoDate, AIForecast>();
   for (const row of rows) {
@@ -205,7 +205,8 @@ export function restockSuggestions(
 
 // ── Nhận định (câu chữ sinh từ số liệu, không phải đầu ra của model) ──
 export function revenueInsight(trend: RevenueTrend, horizon: Horizon): string {
-  const parts = [`Doanh thu dự báo ${horizon} ngày tới khoảng ${formatVnd(trend.total)} (trung bình ${formatCompactVnd(trend.forecastAvg)}/ngày)`];
+  const horizonLabel = horizon === 1 ? 'ngày kế tiếp' : `${horizon} ngày tới`;
+  const parts = [`Doanh thu dự báo ${horizonLabel} khoảng ${formatVnd(trend.total)} (trung bình ${formatCompactVnd(trend.forecastAvg)}/ngày)`];
   if (trend.change !== null) {
     const pct = formatPercent(Math.abs(trend.change));
     parts.push(trend.change >= 0 ? `cao hơn ${pct} so với trung bình ${HISTORY_DAYS} ngày gần nhất` : `thấp hơn ${pct} so với trung bình ${HISTORY_DAYS} ngày gần nhất`);

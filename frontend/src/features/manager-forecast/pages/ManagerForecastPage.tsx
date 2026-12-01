@@ -9,6 +9,7 @@ import { parseUtc } from '@/shared/lib';
 import { Badge, Card, Skeleton } from '@/shared/ui';
 import { IngredientForecastCard } from '../components/IngredientForecastCard';
 import { ForecastLineChart } from '../components/ForecastLineChart';
+import { NextDayRevenueCard } from '../components/NextDayRevenueCard';
 import { RestockCard } from '../components/RestockCard';
 import { RevenueForecastError, useIngredientForecast, useRevenueForecast } from '../hooks/useForecasts';
 import {
@@ -62,6 +63,7 @@ export default function ManagerForecastPage() {
   }, [revenue.data]);
 
   const hasForecast = points.some((p) => p.isForecast);
+  const nextDayForecast = points.find((p) => p.isForecast);
   const insights = [trend ? revenueInsight(trend, horizon) : null, !stock.isPending && stock.data && byIngredient.size > 0 ? restockInsight(suggestions) : null].filter(
     (t): t is string => t !== null,
   );
@@ -93,7 +95,7 @@ export default function ManagerForecastPage() {
                   onClick={() => setHorizon(h)}
                   className={cn('rounded-sm px-3 py-1.5 text-body font-medium', h === horizon ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-200')}
                 >
-                  {h} ngày tới
+                  {h === 1 ? 'Ngày kế tiếp' : `${h} ngày tới`}
                 </button>
               ))}
             </div>
@@ -108,11 +110,13 @@ export default function ManagerForecastPage() {
 
           {revenue.isError && revenue.data && <StaleNote onRetry={() => void revenue.refetch()}>Không cập nhật được dự báo, đang hiển thị dữ liệu lần tải trước.</StaleNote>}
 
+          {nextDayForecast && <NextDayRevenueCard point={nextDayForecast} modelVersion={revenue.data?.[0]?.modelVersion} />}
+
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-4 lg:col-span-2">
               <Card padding="md" aria-busy={revenue.isPending}>
                 <h2 className="mb-3 flex items-center gap-2 text-h4 text-gray-900">
-                  <TrendingUp aria-hidden className="size-5 text-primary-600" /> Biểu đồ dự báo doanh thu
+                  <TrendingUp aria-hidden className="size-5 text-primary-600" /> Biểu đồ doanh thu ngày mai
                 </h2>
                 {revenue.isPending ? (
                   <div role="status" aria-label="AI đang tải dữ liệu" className="space-y-2">

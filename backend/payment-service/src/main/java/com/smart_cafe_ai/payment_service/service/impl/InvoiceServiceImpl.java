@@ -6,6 +6,7 @@ import com.smart_cafe_ai.payment_service.dto.client.OrderDto;
 import com.smart_cafe_ai.payment_service.dto.event.InvoiceIssuedEvent;
 import com.smart_cafe_ai.payment_service.dto.invoice.CreateInvoiceRequest;
 import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceItemResponse;
+import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceDeliveryInfoResponse;
 import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceOrderRefResponse;
 import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceResponse;
 import com.smart_cafe_ai.payment_service.entity.Invoice;
@@ -905,7 +906,8 @@ public class InvoiceServiceImpl implements InvoiceService {
             try {
                 @SuppressWarnings("unchecked")
                 List<Object[]> rows = entityManager.createNativeQuery(
-                        "SELECT id, order_code, user_id, branch_id, table_session_id, sub_total, item_discount_amount, " +
+                        "SELECT id, order_code, user_id, branch_id, table_session_id, fulfillment_type, delivery_name, " +
+                                "delivery_phone, delivery_address, note, sub_total, item_discount_amount, " +
                                 "voucher_discount_amount, delivery_fee, vat_amount, final_amount, status, payment_status " +
                                 "FROM smart_cafe_order_db.Orders WHERE id = :orderId"
                 ).setParameter("orderId", orderId).getResultList();
@@ -918,14 +920,19 @@ public class InvoiceServiceImpl implements InvoiceService {
                             .userId(r[2] != null ? r[2].toString() : null)
                             .branchId(r[3] != null ? ((Number) r[3]).intValue() : null)
                             .tableSessionId(r[4] != null ? ((Number) r[4]).longValue() : null)
-                            .subTotal(toBigDecimal(r[5]))
-                            .itemDiscountAmount(toBigDecimal(r[6]))
-                            .voucherDiscountAmount(toBigDecimal(r[7]))
-                            .deliveryFee(toBigDecimal(r[8]))
-                            .vatAmount(toBigDecimal(r[9]))
-                            .totalAmount(toBigDecimal(r[10]))
-                            .status(r[11] != null ? r[11].toString() : null)
-                            .paymentStatus(r[12] != null ? r[12].toString() : null)
+                            .fulfillmentType(r[5] != null ? r[5].toString() : null)
+                            .deliveryName(r[6] != null ? r[6].toString() : null)
+                            .deliveryPhone(r[7] != null ? r[7].toString() : null)
+                            .deliveryAddress(r[8] != null ? r[8].toString() : null)
+                            .note(r[9] != null ? r[9].toString() : null)
+                            .subTotal(toBigDecimal(r[10]))
+                            .itemDiscountAmount(toBigDecimal(r[11]))
+                            .voucherDiscountAmount(toBigDecimal(r[12]))
+                            .deliveryFee(toBigDecimal(r[13]))
+                            .vatAmount(toBigDecimal(r[14]))
+                            .totalAmount(toBigDecimal(r[15]))
+                            .status(r[16] != null ? r[16].toString() : null)
+                            .paymentStatus(r[17] != null ? r[17].toString() : null)
                             .items(new ArrayList<>())
                             .build();
 
@@ -1008,6 +1015,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         BigDecimal discountAmount = BigDecimal.ZERO;
         BigDecimal deliveryFee = BigDecimal.ZERO;
         boolean hasOrderBreakdown = false;
+        List<InvoiceDeliveryInfoResponse> deliveryInfos = new ArrayList<>();
 
         for (Long oId : activeOrderIds) {
             OrderDto od = (preloadedOrder != null && Objects.equals(preloadedOrder.getId(), oId))
@@ -1015,6 +1023,18 @@ public class InvoiceServiceImpl implements InvoiceService {
                     : (Objects.equals(primaryOrderId, oId) && preloadedOrder != null ? preloadedOrder : fetchOrderSnapshot(oId));
             String code = (od != null && trimToNull(od.getOrderCode()) != null) ? od.getOrderCode() : String.valueOf(oId);
             orderRefs.add(InvoiceOrderRefResponse.builder().id(oId).orderCode(code).build());
+
+            if (od != null) {
+                deliveryInfos.add(InvoiceDeliveryInfoResponse.builder()
+                        .orderId(oId)
+                        .orderCode(code)
+                        .fulfillmentType(trimToNull(od.getFulfillmentType()))
+                        .deliveryName(trimToNull(od.getDeliveryName()))
+                        .deliveryPhone(trimToNull(od.getDeliveryPhone()))
+                        .deliveryAddress(trimToNull(od.getDeliveryAddress()))
+                        .deliveryNote(trimToNull(od.getNote()))
+                        .build());
+            }
 
             if (od != null && od.getSubTotal() != null) {
                 hasOrderBreakdown = true;
@@ -1102,6 +1122,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .createdAt(invoice.getCreatedAt())
                 .updatedAt(invoice.getUpdatedAt())
                 .orders(orderRefs)
+                .deliveryInfos(deliveryInfos)
                 .items(itemResponses)
                 .build();
     }

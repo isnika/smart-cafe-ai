@@ -25,6 +25,8 @@ import { listAdminBranches } from "@/shared/api/admin";
 import { listInventory } from "@/shared/api/inventory";
 import { isAttention, statusOfItem } from "@/features/manager-inventory/model";
 import { InvoicePanel } from "@/features/cashier/components/InvoicePanel";
+import { OrderDeliveryInfo } from "@/features/orders/components/OrderDeliveryInfo";
+import { deliveryInfoFromOrder } from "@/features/orders/components/deliveryInfo";
 import { useAuthStore } from "@/features/auth/store";
 import { useAuthBranchId } from "@/features/auth/branch-context";
 import { formatVnd, getNextStatuses, parseUtc } from "@/shared/lib";
@@ -692,7 +694,7 @@ function OrderDetailModalView({
 
   const order = orderQuery.data;
   if (showInvoice) {
-    return <InvoicePanel orderId={order.id} onBack={() => setShowInvoice(false)} />;
+    return <InvoicePanel orderId={order.id} order={order} onBack={() => setShowInvoice(false)} />;
   }
   const createdAt = parseUtc(order.createdAt);
   const nextStatuses = getNextStatuses(order.fulfillmentType, order.status);
@@ -753,12 +755,14 @@ function OrderDetailModalView({
           </div>
         </div>
 
-        {order.note && (
+        {order.note && order.fulfillmentType !== "Delivery" && (
           <div className="mt-3 rounded border border-warning-200 bg-warning-50 p-2 text-xs text-warning-800">
             <strong>Ghi chú từ khách:</strong> {order.note}
           </div>
         )}
       </div>
+
+      <OrderDeliveryInfo info={deliveryInfoFromOrder(order)} />
 
       {/* Danh sách món */}
       <div>

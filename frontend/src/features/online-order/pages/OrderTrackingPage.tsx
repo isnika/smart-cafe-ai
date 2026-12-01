@@ -7,6 +7,8 @@ import { formatVnd } from '@/shared/lib';
 import { Badge, Button, Skeleton } from '@/shared/ui';
 import { CancelOrderSection } from '../components/CancelOrderSection';
 import { CustomerOrderInvoiceSection } from '../components/CustomerOrderInvoiceSection';
+import { OrderDeliveryInfo } from '@/features/orders/components/OrderDeliveryInfo';
+import { deliveryInfoFromOrder } from '@/features/orders/components/deliveryInfo';
 import { OrderTimeline } from '../components/OrderTimeline';
 import { OrderReviews } from '../components/OrderReviews';
 import { useOrderTracking } from '../hooks/useOrderTracking';
@@ -135,16 +137,7 @@ export default function OrderTrackingPage() {
             hideNote={isFailedStatus(order.status) ? order.cancelReason : null}
           />
 
-          {order.fulfillmentType === 'Delivery' && (
-            <section aria-labelledby="addr-title" className="rounded-lg border border-primary-100 bg-white p-4 text-body">
-              <h2 id="addr-title" className="mb-1 text-body-lg font-semibold">
-                Giao tới
-              </h2>
-              <p className="font-medium text-gray-900">{order.deliveryName}</p>
-              <p className="text-gray-600">{order.deliveryPhone}</p>
-              <p className="text-gray-600">{order.deliveryAddress}</p>
-            </section>
-          )}
+          <OrderDeliveryInfo info={deliveryInfoFromOrder(order)} title="Giao tới" />
 
           <section aria-labelledby="items-title" className="rounded-lg border border-primary-100 bg-white p-4">
             <h2 id="items-title" className="mb-2 text-body-lg font-semibold">

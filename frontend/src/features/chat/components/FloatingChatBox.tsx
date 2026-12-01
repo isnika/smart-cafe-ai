@@ -8,6 +8,8 @@ import { MAX_MESSAGE_LENGTH, SUGGESTED_PROMPTS, isPendingMessage, productCardsOf
 import { ChatProductCard } from './ChatProductCard';
 
 const MAX_INPUT_HEIGHT = 112;
+const AI_AVATAR_URL = 'https://thumbs.dreamstime.com/b/cute-white-robot-bright-blue-glowing-eyes-points-finger-up-soft-colorful-background-little-android-machine-smiles-showing-411005997.jpg';
+const AI_ASSISTANT_NAME = 'Trợ lý AI Smart Cafe';
 
 /** Nút chat AI nổi + panel hội thoại cho khách (đã đăng nhập hoặc khách vãng lai). Gắn trong CustomerLayout. */
 export function FloatingChatBox() {
@@ -58,9 +60,9 @@ export function FloatingChatBox() {
       {open && (
         <section
           id={panelId}
-          aria-label="Trợ lý AI"
+          aria-label={AI_ASSISTANT_NAME}
           onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-          className="fixed inset-x-0 top-0 z-40 mx-auto flex h-[calc(100dvh-8rem-var(--safe-bottom,0px))] w-full max-w-2xl flex-col overflow-hidden bg-white shadow-modal"
+          className="fixed inset-x-0 top-0 z-40 mx-auto flex h-[calc(100dvh-8rem-var(--safe-bottom,0px))] w-full max-w-2xl flex-col overflow-hidden bg-white shadow-modal md:inset-x-auto md:right-4 md:top-auto md:bottom-[calc(8.5rem+var(--safe-bottom,0px))] md:h-[min(var(--chat-panel-h),calc(100dvh-10rem-var(--safe-bottom,0px)))] md:w-[min(var(--chat-panel-w),calc(100vw-2rem))] md:max-w-none md:rounded-xl md:border md:border-primary-100"
         >
           <header className="flex items-center gap-2 bg-ai-gradient px-3 py-2.5 text-white">
             {chat.handler === 'ai' ? (
@@ -70,7 +72,7 @@ export function FloatingChatBox() {
             )}
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-body font-semibold">
-                {chat.handler === 'ai' ? 'Trợ lý AI' : 'Chat với nhân viên'}
+                {chat.handler === 'ai' ? AI_ASSISTANT_NAME : 'Chat với nhân viên'}
               </h2>
               <p className="truncate text-caption opacity-90">
                 {chat.handler === 'ai' ? 'Gợi ý món theo khẩu vị của bạn' : 'Hỗ trợ từ nhân viên quán'}
@@ -127,7 +129,7 @@ export function FloatingChatBox() {
           <div
             ref={listRef}
             role="log"
-            aria-label="Tin nhắn với trợ lý AI"
+            aria-label={`Tin nhắn với ${AI_ASSISTANT_NAME}`}
             aria-live="polite"
             aria-busy={chat.typing}
             className="flex flex-1 flex-col gap-3 overflow-y-auto bg-primary-50 p-3"
@@ -141,7 +143,7 @@ export function FloatingChatBox() {
             {chat.loadError && (
               <div role="alert" className="flex flex-col items-center gap-2 rounded-md bg-error-soft p-3 text-center text-body text-error-strong">
                 <span className="flex items-center gap-1.5">
-                  <AlertCircle className="size-4" aria-hidden /> Không kết nối được trợ lý AI.
+                  <AlertCircle className="size-4" aria-hidden /> Không kết nối được {AI_ASSISTANT_NAME}.
                 </span>
                 <Button size="sm" variant="outline" onClick={chat.reload} leftIcon={<RefreshCw className="size-4" aria-hidden />}>
                   Thử lại
@@ -153,7 +155,7 @@ export function FloatingChatBox() {
               <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-body text-amber-900">
                 {chat.handler === 'closed'
                   ? 'Cuộc chat này đã kết thúc. Bạn có thể bấm “Mới” để bắt đầu lại.'
-                  : 'Cuộc chat đang được nhân viên tiếp nhận nên trợ lý AI tạm dừng trả lời.'}
+                  : `Cuộc chat đang được nhân viên tiếp nhận nên ${AI_ASSISTANT_NAME} tạm dừng trả lời.`}
               </p>
             )}
 
@@ -185,7 +187,7 @@ export function FloatingChatBox() {
                 <div className="flex items-start gap-2">
                   <BotAvatar />
                   <p className="rounded-lg rounded-tl-sm border border-primary-100 bg-white px-3 py-2 text-body text-gray-800">
-                    Xin chào! Mình là trợ lý AI của quán. Bạn muốn uống gì hôm nay? Hỏi mình để được gợi ý món nhé.
+                    Xin chào! Mình là {AI_ASSISTANT_NAME} của quán. Bạn muốn uống gì hôm nay? Hỏi mình để được gợi ý món nhé.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 pl-9" aria-label="Câu hỏi gợi ý">
@@ -249,7 +251,7 @@ export function FloatingChatBox() {
               maxLength={MAX_MESSAGE_LENGTH}
               disabled={inputLocked}
               aria-label="Nhập tin nhắn"
-              placeholder={chat.handler === 'ai' ? 'Nhắn cho trợ lý AI…' : 'Nhắn cho nhân viên…'}
+              placeholder={chat.handler === 'ai' ? `Nhắn cho ${AI_ASSISTANT_NAME}…` : 'Nhắn cho nhân viên…'}
               onChange={(e) => {
                 setDraft(e.target.value);
                 resizeInput(e.target);
@@ -273,7 +275,7 @@ export function FloatingChatBox() {
 
       <button
         type="button"
-        aria-label={open ? 'Đóng trợ lý AI' : 'Mở trợ lý AI'}
+        aria-label={open ? `Đóng ${AI_ASSISTANT_NAME}` : `Mở ${AI_ASSISTANT_NAME}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((v) => !v)}
@@ -290,8 +292,8 @@ export function FloatingChatBox() {
 
 function BotAvatar() {
   return (
-    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ai-gradient text-white" aria-hidden>
-      <Bot className="size-4" />
+    <span className="size-7 shrink-0 overflow-hidden rounded-full bg-ai-gradient" aria-hidden>
+      <img src={AI_AVATAR_URL} alt="" className="size-full object-cover" />
     </span>
   );
 }
@@ -335,7 +337,7 @@ function MessageBubble({ message, onNavigate }: { message: ChatMessage; onNaviga
             isStaff ? 'border-secondary-200 bg-secondary-50' : 'border-primary-100 bg-white',
           )}
         >
-          <span className="sr-only">{isStaff ? 'Nhân viên: ' : 'Trợ lý AI: '}</span>
+          <span className="sr-only">{isStaff ? 'Nhân viên: ' : `${AI_ASSISTANT_NAME}: `}</span>
           {isStaff && <span className="mb-0.5 block text-caption font-semibold text-secondary-700" aria-hidden>Nhân viên</span>}
           {message.content}
         </p>

@@ -15,6 +15,7 @@ import {
   Users,
   CalendarDays,
   Tags,
+  FileText,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
@@ -36,6 +37,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
   Staff: [
     { to: "/staff", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/staff/queue", label: "Hàng đợi đơn", icon: ClipboardList },
+    { to: "/staff/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
     { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
     { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
@@ -43,6 +45,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
   Manager: [
     { to: "/manager", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/manager/orders", label: "Đơn hàng", icon: ClipboardList },
+    { to: "/manager/invoices", label: "Hóa đơn VAT", icon: FileText },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
     { to: "/manager/forecast", label: "Dự báo AI", icon: Sparkles },
@@ -53,6 +56,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin", label: "Tổng quan", icon: LayoutDashboard, end: true },
     { to: "/admin/revenue", label: "Doanh thu", icon: BarChart3 },
     { to: "/admin/orders", label: "Đơn hàng", icon: ClipboardList },
+    { to: "/admin/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/admin/branches", label: "Chi nhánh", icon: Building2 },
     { to: "/admin/tables", label: "Bàn & QR", icon: QrCode },
     { to: "/admin/products", label: "Sản phẩm", icon: Coffee },

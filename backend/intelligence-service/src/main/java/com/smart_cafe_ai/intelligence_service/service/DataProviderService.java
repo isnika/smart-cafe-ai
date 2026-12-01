@@ -22,6 +22,14 @@ import java.util.*;
 @Slf4j
 public class DataProviderService {
 
+    private static final int RECOMMENDATION_CATALOG_PAGE_SIZE = 100;
+    private static final String RECOMMENDATION_CATALOG_SORT = "sort_order,asc";
+    private static final int CHAT_CATALOG_PAGE_SIZE = 20;
+    private static final int CHAT_CATALOG_MAX_PAGES = 100;
+    private static final int CHAT_CATALOG_MAX_RESULTS = 1_000;
+
+    private record CatalogPage(List<Map<String, Object>> items, int totalPages) {}
+
     private final JwtService jwtService;
 
     @Value("${services.internal.key:smart-cafe-internal-key}")
@@ -49,54 +57,71 @@ public class DataProviderService {
     public CatalogSearchResponse searchCatalog(String query, String intent, Integer branchId) {
         try {
             RestClient restClient = RestClient.builder().baseUrl(catalogBaseUrl).build();
-            // Lấy danh sách catalog công khai hoặc internal
-            // Backend Catalog Service có endpoint /api/v1/catalog/products
-            var response = restClient.get()
-                    .uri(uriBuilder -> {
-                        uriBuilder.path("/api/v1/catalog/products");
-                        if (query != null && !query.isBlank()) uriBuilder.queryParam("q", query);
-                        if (branchId != null) uriBuilder.queryParam("branch_id", branchId);
-                        return uriBuilder.build();
-                    })
-                    .retrieve()
-                    .body(Map.class);
+            Map<Integer, LiveProduct> productsById = new LinkedHashMap<>();
+            int page = 1;
+            Integer totalPages = null;
 
-            List<LiveProduct> products = new ArrayList<>();
-            if (response != null && response.containsKey("data")) {
-                List<Map<String, Object>> items = (List<Map<String, Object>>) response.get("data");
-                if (items != null) {
-                    for (Map<String, Object> item : items) {
-                        List<LiveVariant> variants = new ArrayList<>();
-                        List<Map<String, Object>> varList = (List<Map<String, Object>>) item.get("variants");
-                        if (varList != null) {
-                            for (Map<String, Object> v : varList) {
-                                variants.add(LiveVariant.builder()
-                                        .id((Integer) v.get("id"))
-                                        .variantName((String) v.get("variant_name"))
-                                        .price(v.get("price") != null ? ((Number) v.get("price")).longValue() : 0L)
-                                        .isAvailable(v.get("is_available") != null ? (Boolean) v.get("is_available") : true)
-                                        .unavailableReason((String) v.get("unavailable_reason"))
-                                        .build());
+            while (true) {
+                final int requestedPage = page;
+                Map<String, Object> response = restClient.get()
+                        .uri(uriBuilder -> {
+                            uriBuilder.path("/api/v1/catalog/products");
+                            if (query != null && !query.isBlank()) {
+                                uriBuilder.queryParam("q", query);
                             }
-                        }
+                            if (branchId != null) {
+                                uriBuilder.queryParam("branch_id", branchId);
+                            }
+                            return uriBuilder
+                                    .queryParam("page", requestedPage)
+                                    .queryParam("size", CHAT_CATALOG_PAGE_SIZE)
+                                    .queryParam("sort", RECOMMENDATION_CATALOG_SORT)
+                                    .build();
+                        })
+                        .retrieve()
+                        .body(Map.class);
 
-                        products.add(LiveProduct.builder()
-                                .id((Integer) item.get("id"))
-                                .name((String) item.get("name"))
-                                .description((String) item.get("description"))
-                                .temperature((String) item.get("temperature"))
-                                .caffeineLevel((String) item.get("caffeine_level"))
-                                .branchName((String) item.get("branch_name"))
-                                .updatedAt(Instant.now().toString())
-                                .variants(variants)
-                                .build());
+                CatalogPage catalogPage = parseCatalogPage(response, requestedPage);
+                if (totalPages == null) {
+                    totalPages = catalogPage.totalPages();
+                    if (totalPages < 0 || totalPages > CHAT_CATALOG_MAX_PAGES) {
+                        throw new IllegalStateException("Catalog trả về total_pages ngoài giới hạn an toàn");
+                    }
+                } else if (catalogPage.totalPages() != totalPages) {
+                    throw new IllegalStateException("Catalog thay đổi số trang trong lúc chatbot đọc menu");
+                }
+
+                for (Map<String, Object> item : catalogPage.items()) {
+                    LiveProduct product = toLiveProduct(item);
+                    if (product != null) {
+                        productsById.putIfAbsent(product.getId(), product);
                     }
                 }
+                if (productsById.size() > CHAT_CATALOG_MAX_RESULTS) {
+                    throw new IllegalStateException("Catalog vượt quá giới hạn kết quả chatbot");
+                }
+
+                if (page >= totalPages) {
+                    break;
+                }
+                if (catalogPage.items().isEmpty() || page >= CHAT_CATALOG_MAX_PAGES) {
+                    throw new IllegalStateException("Catalog thiếu trang khi chatbot đọc menu");
+                }
+                page++;
             }
-            return CatalogSearchResponse.builder().products(products).build();
+
+            return CatalogSearchResponse.builder()
+                    .products(new ArrayList<>(productsById.values()))
+                    .build();
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("Không thể query catalog thật; trả về kết quả rỗng để AI không bịa món/giá: {}", e.getMessage());
-            return CatalogSearchResponse.builder().products(List.of()).build();
+            log.error("Không thể đọc đầy đủ catalog realtime cho chatbot", e);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Catalog realtime hiện không khả dụng",
+                    e
+            );
         }
     }
 
@@ -182,41 +207,79 @@ public class DataProviderService {
         try {
             // Lấy catalog từ Catalog Service
             RestClient restClient = RestClient.builder().baseUrl(catalogBaseUrl).build();
-            var catRes = restClient.get()
-                    .uri(uriBuilder -> {
-                        uriBuilder.path("/api/v1/catalog/products");
-                        if (branchId != null) uriBuilder.queryParam("branch_id", branchId);
-                        return uriBuilder.build();
-                    })
-                    .retrieve()
-                    .body(Map.class);
+            Map<Integer, SnapshotProduct> productsById = new LinkedHashMap<>();
+            int page = 1;
+            int totalPages = -1;
+            do {
+                final int requestedPage = page;
+                Map<String, Object> catRes = restClient.get()
+                        .uri(uriBuilder -> {
+                            uriBuilder.path("/api/v1/catalog/products");
+                            if (branchId != null) {
+                                uriBuilder.queryParam("branch_id", branchId);
+                            }
+                            return uriBuilder
+                                    .queryParam("page", requestedPage)
+                                    .queryParam("size", RECOMMENDATION_CATALOG_PAGE_SIZE)
+                                    .queryParam("sort", RECOMMENDATION_CATALOG_SORT)
+                                    .build();
+                        })
+                        .retrieve()
+                        .body(Map.class);
 
-            if (catRes != null && catRes.containsKey("data")) {
-                List<Map<String, Object>> items = (List<Map<String, Object>>) catRes.get("data");
-                if (items != null) {
-                    for (Map<String, Object> p : items) {
-                        String status = String.valueOf(p.getOrDefault("status", ""));
-                        boolean active = status.isBlank() || "Active".equalsIgnoreCase(status);
-                        boolean available = booleanValue(p.get("is_available"), false);
-                        Number price = numberValue(p.get("price"));
-                        if (price == null || price.longValue() <= 0 || !active) {
-                            continue;
-                        }
-                        products.add(SnapshotProduct.builder()
-                                .productId(integerValue(p.get("id")))
-                                .name((String) p.get("name"))
-                                .image((String) p.get("image"))
-                                .category((String) p.get("category_name"))
-                                .description((String) p.get("description"))
-                                .temperature((String) p.get("temperature"))
-                                .caffeineLevel((String) p.get("caffeine_level"))
-                                .priceVnd(price.longValue())
-                                .isActive(active)
-                                .isAvailable(available)
-                                .build());
-                    }
+                if (catRes == null || !(catRes.get("data") instanceof List<?>)) {
+                    throw new IllegalStateException("Catalog response thiếu data dạng danh sách");
                 }
-            }
+
+                List<Map<String, Object>> items = listOfMaps(catRes.get("data"));
+                Map<String, Object> meta = catRes.get("meta") instanceof Map<?, ?>
+                        ? (Map<String, Object>) catRes.get("meta")
+                        : null;
+                Integer reportedTotalPages = meta == null
+                        ? null
+                        : integerValue(meta.get("total_pages"));
+                if (reportedTotalPages == null && meta != null) {
+                    reportedTotalPages = integerValue(meta.get("totalPages"));
+                }
+                if (reportedTotalPages == null || reportedTotalPages < 1) {
+                    throw new IllegalStateException("Catalog response thiếu meta.total_pages hợp lệ");
+                }
+                if (totalPages < 0) {
+                    totalPages = reportedTotalPages;
+                } else if (reportedTotalPages != totalPages) {
+                    throw new IllegalStateException("Catalog thay đổi số trang trong lúc tạo snapshot");
+                }
+
+                for (Map<String, Object> p : items) {
+                    String status = String.valueOf(p.getOrDefault("status", ""));
+                    boolean active = status.isBlank() || "Active".equalsIgnoreCase(status);
+                    boolean available = booleanValue(p.get("is_available"), false);
+                    Number price = numberValue(p.get("price"));
+                    Integer productId = integerValue(p.get("id"));
+                    if (productId == null || price == null || price.longValue() <= 0 || !active) {
+                        continue;
+                    }
+                    productsById.putIfAbsent(productId, SnapshotProduct.builder()
+                            .productId(productId)
+                            .name((String) p.get("name"))
+                            .image((String) p.get("image"))
+                            .category((String) p.get("category_name"))
+                            .description((String) p.get("description"))
+                            .temperature((String) p.get("temperature"))
+                            .caffeineLevel((String) p.get("caffeine_level"))
+                            .priceVnd(price.longValue())
+                            .isActive(active)
+                            .isAvailable(available)
+                            .build());
+                }
+
+                if (page < totalPages) {
+                    page++;
+                } else {
+                    break;
+                }
+            } while (page <= totalPages);
+            products.addAll(productsById.values());
         } catch (Exception e) {
             log.error("Không kết nối được catalog service để lấy recommendation snapshot", e);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -374,6 +437,132 @@ public class DataProviderService {
                 .build();
     }
 
+    private CatalogPage parseCatalogPage(Map<String, Object> response, int requestedPage) {
+        if (response == null) {
+            throw new IllegalStateException("Catalog trả về response rỗng");
+        }
+
+        Object rawData = response.get("data");
+        Map<String, Object> payload = rawData instanceof Map<?, ?>
+                ? mapValue(rawData)
+                : response;
+        Object rawItems = rawData instanceof List<?>
+                ? rawData
+                : firstPresent(payload, "products", "items", "data");
+        if (!(rawItems instanceof List<?> itemList)) {
+            throw new IllegalStateException("Catalog response thiếu danh sách món");
+        }
+        List<Map<String, Object>> items = listOfMaps(itemList);
+        if (items.size() != itemList.size()) {
+            throw new IllegalStateException("Catalog response chứa bản ghi món không hợp lệ");
+        }
+
+        Map<String, Object> meta = mapValue(payload.get("meta"));
+        if (meta == null) {
+            meta = mapValue(response.get("meta"));
+        }
+        if (meta == null) {
+            throw new IllegalStateException("Catalog response thiếu metadata phân trang");
+        }
+
+        Integer responsePage = integerValue(meta.get("page"));
+        if (responsePage != null && responsePage != requestedPage) {
+            throw new IllegalStateException("Catalog trả sai trang được yêu cầu");
+        }
+        Integer pageSize = integerValue(meta.get("size"));
+        if (pageSize == null || pageSize < 1) {
+            pageSize = CHAT_CATALOG_PAGE_SIZE;
+        }
+        Integer totalPages = integerValue(meta.get("total_pages"));
+        if (totalPages == null) {
+            totalPages = integerValue(meta.get("totalPages"));
+        }
+        if (totalPages == null) {
+            Long total = longValue(meta.get("total"));
+            if (total != null && total >= 0) {
+                totalPages = (int) ((total + pageSize - 1) / pageSize);
+            }
+        }
+        if (totalPages == null || totalPages < 0) {
+            throw new IllegalStateException("Catalog response thiếu total_pages/total hợp lệ");
+        }
+        if (totalPages == 0 && !items.isEmpty()) {
+            throw new IllegalStateException("Catalog metadata không khớp với danh sách món");
+        }
+        return new CatalogPage(items, totalPages);
+    }
+
+    private LiveProduct toLiveProduct(Map<String, Object> item) {
+        Integer productId = integerValue(item.get("id"));
+        String name = text(item.get("name"));
+        if (productId == null || name.isBlank()) {
+            return null;
+        }
+
+        List<LiveVariant> variants = new ArrayList<>();
+        for (Map<String, Object> variant : listOfMaps(item.get("variants"))) {
+            Integer variantId = integerValue(variant.get("id"));
+            Number price = numberValue(variant.get("price"));
+            if (variantId == null) {
+                variantId = productId;
+            }
+            variants.add(LiveVariant.builder()
+                    .id(variantId)
+                    .variantName(text(variant.get("variant_name")))
+                    .price(price == null ? null : price.longValue())
+                    .isAvailable(variant.containsKey("is_available")
+                            ? booleanValue(variant.get("is_available"), false)
+                            : null)
+                    .unavailableReason(text(variant.get("unavailable_reason")))
+                    .build());
+        }
+
+        // The public product-list contract exposes price/availability at the
+        // product level; synthesize the adapter's standard variant so the
+        // chatbot can answer menu and price questions without calling detail.
+        if (variants.isEmpty()) {
+            Number price = numberValue(item.get("price"));
+            if (price != null) {
+                variants.add(LiveVariant.builder()
+                        .id(productId)
+                        .variantName("Standard")
+                        .price(price.longValue())
+                        .isAvailable(item.containsKey("is_available")
+                                ? booleanValue(item.get("is_available"), false)
+                                : null)
+                        .build());
+            }
+        }
+
+        return LiveProduct.builder()
+                .id(productId)
+                .name(name)
+                .description(text(item.get("description")))
+                .temperature(text(item.get("temperature")))
+                .caffeineLevel(text(item.get("caffeine_level")))
+                .flavorTags(stringList(item.get("flavor_tags")))
+                .branchName(text(item.get("branch_name")))
+                .updatedAt(item.get("updated_at") == null
+                        ? Instant.now().toString()
+                        : text(item.get("updated_at")))
+                .variants(variants)
+                .build();
+    }
+
+    private Object firstPresent(Map<String, Object> map, String... keys) {
+        for (String key : keys) {
+            if (map.containsKey(key)) {
+                return map.get(key);
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> mapValue(Object value) {
+        return value instanceof Map<?, ?> ? (Map<String, Object>) value : null;
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> dataMap(Map<String, Object> response) {
         if (response == null) return Collections.emptyMap();
@@ -392,6 +581,10 @@ public class DataProviderService {
         return value instanceof Number number ? number.intValue() : value == null ? null : Integer.valueOf(value.toString());
     }
 
+    private Long longValue(Object value) {
+        return value instanceof Number number ? number.longValue() : value == null ? null : Long.valueOf(value.toString());
+    }
+
     private Number numberValue(Object value) {
         return value instanceof Number number ? number : value == null ? null : new java.math.BigDecimal(value.toString());
     }
@@ -404,6 +597,19 @@ public class DataProviderService {
 
     private String text(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private List<String> stringList(Object value) {
+        if (value instanceof List<?> list) {
+            return list.stream().map(this::text).filter(item -> !item.isBlank()).toList();
+        }
+        String text = text(value);
+        return text.isBlank()
+                ? List.of()
+                : Arrays.stream(text.split("[,|]"))
+                        .map(String::trim)
+                        .filter(item -> !item.isBlank())
+                        .toList();
     }
 
     private String datePart(String timestamp) {

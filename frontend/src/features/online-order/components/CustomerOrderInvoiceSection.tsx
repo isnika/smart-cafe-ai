@@ -25,8 +25,10 @@ import type {
   SupplementInvoiceRequestInput,
 } from '@/shared/api/invoice-request';
 import { formatVnd } from '@/shared/lib';
-import type { InvoiceDetail, OrderDetail } from '@/shared/types';
+import type { DeliveryInfoSnapshot, InvoiceDetail, OrderDetail } from '@/shared/types';
 import { Badge, Button, Input, Modal, Skeleton } from '@/shared/ui';
+import { OrderDeliveryInfo } from '@/features/orders/components/OrderDeliveryInfo';
+import { deliveryInfoFromOrder } from '@/features/orders/components/deliveryInfo';
 
 export const customerOrderInvoiceKey = (targetKey: string | number) =>
   ['customer', 'vat-invoice-preview', String(targetKey)] as const;
@@ -39,6 +41,7 @@ export interface VatInvoiceRequestWidgetProps {
   defaultEmail?: string | null;
   defaultPhone?: string | null;
   defaultAddress?: string | null;
+  deliveryInfo?: DeliveryInfoSnapshot | null;
   autoExpand?: boolean;
 }
 
@@ -50,6 +53,7 @@ export function VatInvoiceRequestWidget({
   defaultEmail = '',
   defaultPhone = '',
   defaultAddress = '',
+  deliveryInfo = null,
   autoExpand = false,
 }: VatInvoiceRequestWidgetProps) {
   const location = useLocation();
@@ -300,6 +304,12 @@ export function VatInvoiceRequestWidget({
                   </span>
                   <span>{preview.branchName}</span>
                 </div>
+
+                <OrderDeliveryInfo
+                  info={deliveryInfo ?? { fulfillmentType: null }}
+                  title="Thông tin giao hàng"
+                  className="mt-3"
+                />
 
                 {preview.items.length > 0 && (
                   <div className="mt-2 overflow-x-auto">
@@ -655,6 +665,7 @@ export function CustomerOrderInvoiceSection({ order }: { order: OrderDetail }) {
       defaultBuyerName={order.deliveryName}
       defaultPhone={order.deliveryPhone}
       defaultAddress={order.deliveryAddress}
+      deliveryInfo={deliveryInfoFromOrder(order)}
     />
   );
 }

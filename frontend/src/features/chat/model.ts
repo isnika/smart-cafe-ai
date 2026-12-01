@@ -32,7 +32,7 @@ export const handlerOf = (status: ChatSessionStatus | undefined): ChatHandler =>
 };
 
 export const HANDLER_NOTICE: Record<Exclude<ChatHandler, 'ai'>, string> = {
-  waiting_staff: 'Đã chuyển cho nhân viên — đang chờ nhân viên tiếp nhận. Trợ lý AI sẽ không tự trả lời nữa.',
+  waiting_staff: 'Đã chuyển cho nhân viên — đang chờ nhân viên tiếp nhận. Trợ lý AI Smart Cafe sẽ không tự trả lời nữa.',
   staff: 'Nhân viên đã tiếp nhận cuộc trò chuyện.',
   closed: 'Cuộc trò chuyện đã kết thúc.',
 };

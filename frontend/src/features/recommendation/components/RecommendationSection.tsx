@@ -18,9 +18,30 @@ interface Props {
   excludeProductId?: number;
 }
 
-const ITEMS_PER_PAGE = 6;
+const MOBILE_ITEMS_PER_PAGE = 6;
+const DESKTOP_HOME_ITEMS_PER_PAGE = 10;
+const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
 
-/** "Gợi ý cho bạn": thẻ món AI gợi ý, 6 món mỗi trang; detail hiển thị dạng lưới, không trượt ngang. */
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const update = () => {
+      setIsDesktop(mediaQuery.matches);
+    };
+
+    update();
+    mediaQuery.addEventListener?.('change', update);
+    return () => mediaQuery.removeEventListener?.('change', update);
+  }, []);
+
+  return isDesktop;
+}
+
+/** "Gợi ý cho bạn": Home desktop 10 món/trang (2 hàng × 5), mobile giữ 6 món/trang. */
 export function RecommendationSection({ variant, excludeProductId }: Props) {
   const titleId = useId();
   const { state, items, refetch } = useRecommendations({ excludeProductId });
@@ -28,7 +49,9 @@ export function RecommendationSection({ variant, excludeProductId }: Props) {
   const addLine = useOnlineCartStore((s) => s.addLine);
   const [picking, setPicking] = useState<Pick<MenuProduct, 'id' | 'name'> | null>(null);
   const isHome = variant === 'home';
-  const totalPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
+  const isDesktop = useIsDesktop();
+  const itemsPerPage = isHome && isDesktop ? DESKTOP_HOME_ITEMS_PER_PAGE : MOBILE_ITEMS_PER_PAGE;
+  const totalPages = Math.max(1, Math.ceil(items.length / itemsPerPage));
   const [currentPage, setCurrentPage] = useState(1);
   const safeCurrentPage = Math.min(currentPage, totalPages);
 
@@ -38,7 +61,7 @@ export function RecommendationSection({ variant, excludeProductId }: Props) {
     setCurrentPage((page) => Math.min(page, totalPages));
   }, [totalPages]);
 
-  const visibleItems = items.slice((safeCurrentPage - 1) * ITEMS_PER_PAGE, safeCurrentPage * ITEMS_PER_PAGE);
+  const visibleItems = items.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
 
   if (state === 'disabled') return null;
   if (variant === 'detail' && (state === 'empty' || state === 'error')) return null;
@@ -83,7 +106,7 @@ export function RecommendationSection({ variant, excludeProductId }: Props) {
           <ul
             className={
               isHome
-                ? 'grid grid-cols-2 items-stretch gap-3 pb-2 md:grid-cols-3 lg:grid-cols-6'
+                ? 'grid grid-cols-2 items-stretch gap-3 pb-2 md:grid-cols-3 lg:grid-cols-5'
                 : 'grid grid-cols-2 items-stretch gap-3 pb-2'
             }
           >

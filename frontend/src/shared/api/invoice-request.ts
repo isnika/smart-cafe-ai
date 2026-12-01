@@ -1,8 +1,8 @@
 import { useAuthStore } from '@/features/auth/store';
-import type { InvoiceDetail, PaymentGatewayStatus, PaymentMethod } from '@/shared/types';
+import type { DeliveryInfoSnapshot, InvoiceDetail, PaymentGatewayStatus, PaymentMethod } from '@/shared/types';
 import { HEADER_SESSION_CODE } from './guest';
 import { ApiError, http } from './http';
-import { toInvoiceDetail } from './payment';
+import { toDeliveryInfoSnapshot, toInvoiceDetail } from './payment';
 
 const getAccessToken = () => useAuthStore.getState().accessToken;
 
@@ -67,6 +67,7 @@ export interface InvoiceRequestDetail {
   tableSessionId: number | null;
   orderIds: number[];
   orderCodes: string[];
+  deliveryInfos?: DeliveryInfoSnapshot[];
   customerId: string | null;
   companyName: string;
   taxCode: string;
@@ -112,6 +113,7 @@ export interface InvoiceRequestPreview {
   tableSessionId: number | null;
   orderIds: number[];
   orderCodes: string[];
+  deliveryInfos?: DeliveryInfoSnapshot[];
   subtotalAmount: number;
   taxAmount: number;
   totalAmount: number;
@@ -324,6 +326,10 @@ export function toInvoiceRequestDetail(raw: unknown): InvoiceRequestDetail {
   const histories = Array.isArray(r.histories) ? r.histories.map(toHistoryItem) : [];
   const orderIds = Array.isArray(r.orderIds) ? r.orderIds.map((x) => numOr0(x)).filter((x) => x > 0) : [];
   const orderCodes = Array.isArray(r.orderCodes) ? r.orderCodes.map((x) => String(x)) : [];
+  const rawDeliveryInfos = r.deliveryInfos ?? r.delivery_infos;
+  const deliveryInfos = Array.isArray(rawDeliveryInfos)
+    ? rawDeliveryInfos.filter(isRecord).map(toDeliveryInfoSnapshot)
+    : [];
   const guestAccessToken = str(r.guestAccessToken);
   const paymentId = numOr0(r.paymentId);
 
@@ -344,6 +350,7 @@ export function toInvoiceRequestDetail(raw: unknown): InvoiceRequestDetail {
     tableSessionId: num(r.tableSessionId),
     orderIds,
     orderCodes,
+    deliveryInfos,
     customerId: str(r.customerId),
     companyName: str(r.companyName) ?? '',
     taxCode: str(r.taxCode) ?? '',
@@ -378,6 +385,7 @@ export function toInvoiceRequestDetail(raw: unknown): InvoiceRequestDetail {
 
 function toPreview(raw: unknown): InvoiceRequestPreview {
   const r: Loose = isRecord(raw) ? raw : {};
+  const rawDeliveryInfos = r.deliveryInfos ?? r.delivery_infos;
   return {
     paymentId: numOr0(r.paymentId),
     paymentTransactionId: str(r.paymentTransactionId),
@@ -392,6 +400,9 @@ function toPreview(raw: unknown): InvoiceRequestPreview {
     tableSessionId: num(r.tableSessionId),
     orderIds: Array.isArray(r.orderIds) ? r.orderIds.map((x) => numOr0(x)) : [],
     orderCodes: Array.isArray(r.orderCodes) ? r.orderCodes.map(String) : [],
+    deliveryInfos: Array.isArray(rawDeliveryInfos)
+      ? rawDeliveryInfos.filter(isRecord).map(toDeliveryInfoSnapshot)
+      : [],
     subtotalAmount: numOr0(r.subtotalAmount),
     taxAmount: numOr0(r.taxAmount),
     totalAmount: numOr0(r.totalAmount),

@@ -13,6 +13,8 @@ import { Badge, Button, Modal, Skeleton } from '@/shared/ui';
 import { newKey } from '@/features/online-order/payment';
 import { useCurrentCashierShift } from '@/features/cashier/hooks/useCashier';
 import { InvoicePanel } from '@/features/cashier/components/InvoicePanel';
+import { OrderDeliveryInfo } from '@/features/orders/components/OrderDeliveryInfo';
+import { deliveryInfoFromOrder } from '@/features/orders/components/deliveryInfo';
 import { useChangeOrderStatus, useOrder } from '../hooks/useOrders';
 import { advanceLabel, cancelTarget, nextAdvanceStatus, STATUS_LABEL, timeLabel, whereLabel } from '../status';
 
@@ -195,17 +197,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
             <Badge tone="warning">{STATUS_LABEL[order.status]}</Badge>
           </div>
 
-          {order.fulfillmentType === 'Delivery' &&
-            (order.deliveryName || order.deliveryPhone || order.deliveryAddress) && (
-              <section aria-label="Thông tin khách hàng" className="mt-4 rounded-lg border border-gray-200 p-4">
-                <h3 className="text-body font-medium text-gray-900">Giao tới</h3>
-                <div className="mt-1 space-y-0.5 text-caption text-gray-600">
-                  {order.deliveryName && <p>{order.deliveryName}</p>}
-                  {order.deliveryPhone && <p>{order.deliveryPhone}</p>}
-                  {order.deliveryAddress && <p>{order.deliveryAddress}</p>}
-                </div>
-              </section>
-            )}
+          <OrderDeliveryInfo info={deliveryInfoFromOrder(order)} title="Giao tới" className="mt-4" />
 
           <h3 className="mb-2 mt-5 border-t border-gray-100 pt-4 text-caption font-semibold uppercase text-gray-500">Danh sách món đã đặt</h3>
           <ul className="space-y-3">
@@ -223,7 +215,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
               </li>
             ))}
           </ul>
-          {order.note && (
+          {order.note && order.fulfillmentType !== 'Delivery' && (
             <p className="mt-3 flex gap-2 rounded-md border border-warning/40 bg-warning-soft p-2 text-caption text-warning-strong">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /> Ghi chú: {order.note}
             </p>
@@ -335,7 +327,7 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
         title="Hóa đơn điện tử"
         size="lg"
       >
-        <InvoicePanel orderId={order.id} onBack={() => setInvoiceModalOpen(false)} />
+        <InvoicePanel orderId={order.id} order={order} onBack={() => setInvoiceModalOpen(false)} />
       </Modal>
 
       <Modal

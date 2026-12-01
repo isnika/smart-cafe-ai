@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { ArrowLeft, Download, FileCheck, FileText, RefreshCw } from 'lucide-react';
 import { isApiError, paymentApi } from '@/shared/api';
 import { formatVnd, parseUtc } from '@/shared/lib';
+import type { DeliveryInfoSnapshot, OrderDetail } from '@/shared/types';
 import { Badge, Button, Skeleton } from '@/shared/ui';
+import { OrderDeliveryInfo } from '@/features/orders/components/OrderDeliveryInfo';
+import { deliveryInfoFromOrder } from '@/features/orders/components/deliveryInfo';
 import { useIssueOrderInvoice, useOrderInvoice } from '../hooks/useCashier';
 import { PAYMENT_METHOD_LABEL } from '../model';
 
@@ -29,12 +32,26 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 }
 
 /** Hóa đơn điện tử của một đơn đã thanh toán. Mở/đóng/tải lại chỉ đọc dữ liệu (GET), không bao giờ gửi lại thanh toán. */
-export function InvoicePanel({ orderId, onBack }: { orderId: number; onBack: () => void }) {
+export function InvoicePanel({
+  orderId,
+  order,
+  onBack,
+}: {
+  orderId: number;
+  /** Đơn đang mở; dùng làm fallback cho API hóa đơn cũ chưa trả deliveryInfos. */
+  order?: OrderDetail;
+  onBack: () => void;
+}) {
   const q = useOrderInvoice(orderId);
   const issueMutation = useIssueOrderInvoice(orderId);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const inv = q.data;
+  const activeOrderCode = order?.orderCode ?? inv?.orders?.find((ref) => ref.id === orderId)?.orderCode;
+  const deliveryInfo: DeliveryInfoSnapshot | null =
+    inv?.deliveryInfos?.find(
+      (info) => info.orderId === orderId || (!!activeOrderCode && info.orderCode === activeOrderCode),
+    ) ?? (order ? deliveryInfoFromOrder(order) : null);
   const notFound = q.isError && isApiError(q.error) && q.error.code === 'INVOICE_NOT_FOUND';
 
   const handleDownloadPdf = async () => {
@@ -156,6 +173,8 @@ export function InvoicePanel({ orderId, onBack }: { orderId: number; onBack: () 
             {inv.buyerTaxCode && <Row label="Mã số thuế" value={inv.buyerTaxCode} />}
             {inv.buyerAddress && <Row label="Địa chỉ" value={inv.buyerAddress} />}
           </dl>
+
+          {deliveryInfo && <OrderDeliveryInfo info={deliveryInfo} title="Thông tin giao hàng" />}
 
           <div className="overflow-x-auto rounded-md border border-gray-200">
             <table className="w-full text-left text-body">

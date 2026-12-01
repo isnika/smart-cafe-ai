@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,10 +17,12 @@ import {
   INVOICE_EMAIL_STATUS_META,
   INVOICE_REQUEST_STATUS_META,
 } from '@/features/invoices/invoice-status-ui';
-import { invoiceRequestApi, isApiError } from '@/shared/api';
+import { invoiceRequestApi, isApiError, orderApi } from '@/shared/api';
 import type { InvoiceRequestDetail } from '@/shared/api/invoice-request';
 import { formatVnd } from '@/shared/lib';
 import { Badge, Button, Modal, Skeleton } from '@/shared/ui';
+import { OrderDeliveryInfo } from '@/features/orders/components/OrderDeliveryInfo';
+import { deliveryInfoFromOrder } from '@/features/orders/components/deliveryInfo';
 
 export interface InvoiceRequestDetailModalProps {
   requestId: number | null;
@@ -53,6 +55,20 @@ export function InvoiceRequestDetailModal({
   });
 
   const req: InvoiceRequestDetail | undefined = detailQuery.data;
+
+  // API hóa đơn mới trả snapshot theo từng orderId. Với API cũ, đọc lại đúng các đơn liên kết
+  // để không lấy địa chỉ mặc định của tài khoản hoặc giữ dữ liệu của modal trước.
+  const linkedOrderQueries = useQueries({
+    queries: (req?.orderIds ?? []).map((orderId) => ({
+      queryKey: ['orders', 'detail', orderId],
+      enabled: open && !(req?.deliveryInfos?.length),
+      retry: false,
+      queryFn: () => orderApi.getOrder(orderId),
+    })),
+  });
+  const deliveryInfos = req?.deliveryInfos?.length
+    ? req.deliveryInfos
+    : linkedOrderQueries.flatMap((query) => (query.data ? [deliveryInfoFromOrder(query.data)] : []));
 
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: ['vat-invoice-requests'] });
@@ -312,6 +328,14 @@ export function InvoiceRequestDetailModal({
                 </dl>
               </div>
             </div>
+
+            {deliveryInfos.map((info) => (
+              <OrderDeliveryInfo
+                key={`${info.orderId ?? 'unknown'}-${info.orderCode ?? ''}`}
+                info={info}
+                title="Thông tin giao hàng"
+              />
+            ))}
 
             {/* Danh sách sản phẩm & chi tiết thuế suất */}
             <div className="rounded-lg border border-gray-200 p-3">

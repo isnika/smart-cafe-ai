@@ -59,6 +59,9 @@ public class OrderDto {
     @JsonAlias({"deliveryAddress", "delivery_address"})
     private String deliveryAddress;
 
+    /** Ghi chú được lưu cùng đơn tại checkout; dùng làm ghi chú giao hàng khi fulfillment là Delivery. */
+    private String note;
+
     @JsonProperty("sub_total")
     @JsonAlias({"subTotal", "sub_total"})
     private BigDecimal subTotal;

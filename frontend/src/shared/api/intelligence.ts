@@ -74,7 +74,7 @@ export interface AIRecommendationResponse {
 
 export interface RevenueForecastRequest {
   startDate: string;
-  days: number;
+  days: 1;
   branchId: number;
 }
 

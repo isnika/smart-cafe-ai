@@ -33,7 +33,6 @@ beforeEach(async () => {
 });
 
 const today = () => toIsoDate(new Date());
-const pathD = (testId: string) => (screen.getByTestId(testId) as unknown as SVGPathElement).getAttribute('d') ?? '';
 const rowsOf = (type: string, targetId?: number) =>
   db.forecasts.filter((f) => f.isLatest && f.forecastType === type && (targetId === undefined || f.targetId === targetId));
 const server500 = (method: 'get' | 'post', path: string, once = false) =>
@@ -45,9 +44,9 @@ describe('/manager/forecast', () => {
     expect(screen.getByRole('heading', { name: /Dự báo nhu cầu AI/ })).toBeTruthy();
     expect(screen.getByText('AI đang tải dữ liệu')).toBeTruthy();
 
-    const chart = await screen.findByRole('img', { name: /Biểu đồ doanh thu: 14 ngày/ });
-    expect(chart.getAttribute('aria-label')).toContain('dự báo 14 ngày tới');
-    expect(pathD('forecast-predicted-line').match(/L/g)).toHaveLength(13);
+    const chart = await screen.findByRole('img', { name: /Biểu đồ doanh thu: 1 ngày/ });
+    expect(chart.getAttribute('aria-label')).toContain('dự báo ngày kế tiếp');
+    expect(screen.queryByTestId('forecast-predicted-line')).toBeNull();
     expect(screen.queryByTestId('forecast-actual-line')).toBeNull();
     expect(screen.queryByTestId('forecast-band')).toBeNull();
     const legend = screen.getByRole('list', { name: 'Chú giải' });
@@ -55,7 +54,7 @@ describe('/manager/forecast', () => {
     expect(within(legend).queryByText('Lịch sử thực tế')).toBeNull();
 
     expect(screen.getByText('API chưa cung cấp dữ liệu đối chiếu độ chính xác')).toBeTruthy();
-    expect(screen.getByText(/Doanh thu dự báo 14 ngày tới khoảng/)).toBeTruthy();
+    expect(screen.getByText(/Doanh thu dự báo ngày kế tiếp khoảng/)).toBeTruthy();
     expect(screen.getByText(/có nguy cơ thiếu trong 7 ngày tới/)).toBeTruthy();
     expect(screen.queryByText('AI đang học dữ liệu')).toBeNull();
   });
@@ -77,7 +76,7 @@ describe('/manager/forecast', () => {
     expect(arabica.getAttribute('aria-label')).toContain(`tổng ${new Intl.NumberFormat('vi-VN').format(expected)}`);
   });
 
-  it('gọi forecasting sau cutoff và luôn yêu cầu đúng 14 ngày dự báo', async () => {
+  it('gọi forecasting sau cutoff và luôn yêu cầu đúng 1 ngày dự báo', async () => {
     let revenueBody: Record<string, unknown> | undefined;
     server.events.on('request:start', ({ request }) => {
       if (request.method === 'POST' && request.url.endsWith('/ai/forecasting')) {
@@ -85,13 +84,13 @@ describe('/manager/forecast', () => {
       }
     });
     renderApp('/manager/forecast');
-    await screen.findByRole('img', { name: /Biểu đồ doanh thu: 14 ngày/ });
+    await screen.findByRole('img', { name: /Biểu đồ doanh thu: 1 ngày/ });
     await waitFor(() => expect(revenueBody).toMatchObject({
       start_date: today(),
-      days: 14,
+      days: 1,
       branch_id: 1,
     }));
-    expect(screen.getByRole('button', { name: '14 ngày tới' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Ngày kế tiếp' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: '30 ngày tới' })).toBeNull();
   });
 

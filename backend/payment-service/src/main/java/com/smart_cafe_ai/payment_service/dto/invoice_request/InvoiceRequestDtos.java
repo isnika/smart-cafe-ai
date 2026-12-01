@@ -3,6 +3,7 @@ package com.smart_cafe_ai.payment_service.dto.invoice_request;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceResponse;
+import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceDeliveryInfoResponse;
 import com.smart_cafe_ai.payment_service.enums.InvoiceEmailStatus;
 import com.smart_cafe_ai.payment_service.enums.InvoiceRequestStatus;
 import com.smart_cafe_ai.payment_service.enums.MockProviderMode;
@@ -162,6 +163,7 @@ public final class InvoiceRequestDtos {
         private Long tableSessionId;
         private List<Long> orderIds;
         private List<String> orderCodes;
+        private List<InvoiceDeliveryInfoResponse> deliveryInfos;
         private String customerId;
         private String companyName;
         private String taxCode;
@@ -212,6 +214,7 @@ public final class InvoiceRequestDtos {
         private Long tableSessionId;
         private List<Long> orderIds;
         private List<String> orderCodes;
+        private List<InvoiceDeliveryInfoResponse> deliveryInfos;
         private BigDecimal subtotalAmount;
         private BigDecimal taxAmount;
         private BigDecimal totalAmount;

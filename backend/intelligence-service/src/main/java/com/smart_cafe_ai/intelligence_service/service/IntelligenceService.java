@@ -73,6 +73,16 @@ public class IntelligenceService {
      * 4. Dự báo doanh thu
      */
     public RevenueForecastResponse forecastRevenue(RevenueForecastRequest request, String authorization) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request forecasting không được để trống");
+        }
+        if (request.getDays() == null) {
+            request.setDays(1);
+        }
+        if (!Integer.valueOf(1).equals(request.getDays())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Forecasting doanh thu chỉ hỗ trợ dự báo ngày kế tiếp (days=1)");
+        }
         requireForecastAccess(request.getBranchId(), authorization);
         return aiServiceClient.forecastRevenue(request, authorization);
     }

@@ -71,5 +71,6 @@ public class InvoiceResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<InvoiceOrderRefResponse> orders;
+    private List<InvoiceDeliveryInfoResponse> deliveryInfos;
     private List<InvoiceItemResponse> items;
 }

@@ -8,6 +8,7 @@ import com.smart_cafe_ai.payment_service.dto.ApiResponse;
 import com.smart_cafe_ai.payment_service.dto.client.BranchDto;
 import com.smart_cafe_ai.payment_service.dto.client.OrderDto;
 import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceResponse;
+import com.smart_cafe_ai.payment_service.dto.invoice.InvoiceDeliveryInfoResponse;
 import com.smart_cafe_ai.payment_service.dto.invoice_request.InvoiceRequestDtos.*;
 import com.smart_cafe_ai.payment_service.entity.*;
 import com.smart_cafe_ai.payment_service.enums.*;
@@ -131,6 +132,7 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                 .tableSessionId(resolveTableSessionId(payment, orders))
                 .orderIds(breakdown.orderIds())
                 .orderCodes(breakdown.orderCodes())
+                .deliveryInfos(mapDeliveryInfos(orders))
                 .subtotalAmount(breakdown.subtotalAmount())
                 .taxAmount(breakdown.taxAmount())
                 .totalAmount(breakdown.totalAmount())
@@ -1645,6 +1647,7 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                 .tableSessionId(req.getTableSessionId())
                 .orderIds(orderIds)
                 .orderCodes(orderCodes)
+                .deliveryInfos(mapDeliveryInfos(ordersHint))
                 .customerId(req.getCustomerId())
                 .companyName(req.getCompanyName())
                 .taxCode(req.getTaxCode())
@@ -1675,6 +1678,22 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                 .invoice(linkedInvoice != null ? invoiceService.toInvoiceResponse(linkedInvoice, null, payment) : null)
                 .histories(historyDtos)
                 .build();
+    }
+
+    private List<InvoiceDeliveryInfoResponse> mapDeliveryInfos(List<OrderDto> orders) {
+        if (orders == null || orders.isEmpty()) return Collections.emptyList();
+        return orders.stream()
+                .filter(Objects::nonNull)
+                .map(order -> InvoiceDeliveryInfoResponse.builder()
+                        .orderId(order.getId())
+                        .orderCode(trimToNull(order.getOrderCode()))
+                        .fulfillmentType(trimToNull(order.getFulfillmentType()))
+                        .deliveryName(trimToNull(order.getDeliveryName()))
+                        .deliveryPhone(trimToNull(order.getDeliveryPhone()))
+                        .deliveryAddress(trimToNull(order.getDeliveryAddress()))
+                        .deliveryNote(trimToNull(order.getNote()))
+                        .build())
+                .toList();
     }
 
     private InvoiceProviderConfigResponse mapProviderConfig(InvoiceProviderConfig c) {
@@ -1777,7 +1796,8 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
             try {
                 @SuppressWarnings("unchecked")
                 List<Object[]> rows = entityManager.createNativeQuery(
-                        "SELECT id, order_code, user_id, branch_id, table_session_id, sub_total, item_discount_amount, voucher_discount_amount, delivery_fee, vat_amount, final_amount, status, payment_status " +
+                        "SELECT id, order_code, user_id, branch_id, table_session_id, fulfillment_type, delivery_name, delivery_phone, delivery_address, note, " +
+                                "sub_total, item_discount_amount, voucher_discount_amount, delivery_fee, vat_amount, final_amount, status, payment_status " +
                                 "FROM smart_cafe_order_db.Orders WHERE id = :oid"
                 ).setParameter("oid", orderId).getResultList();
                 if (!rows.isEmpty()) {
@@ -1788,14 +1808,19 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                             .userId(r[2] != null ? r[2].toString() : null)
                             .branchId(r[3] instanceof Number n ? n.intValue() : null)
                             .tableSessionId(r[4] instanceof Number n ? n.longValue() : null)
-                            .subTotal(toBigDec(r[5]))
-                            .itemDiscountAmount(toBigDec(r[6]))
-                            .voucherDiscountAmount(toBigDec(r[7]))
-                            .deliveryFee(toBigDec(r[8]))
-                            .vatAmount(toBigDec(r[9]))
-                            .totalAmount(toBigDec(r[10]))
-                            .status(r[11] != null ? r[11].toString() : null)
-                            .paymentStatus(r[12] != null ? r[12].toString() : null)
+                            .fulfillmentType(r[5] != null ? r[5].toString() : null)
+                            .deliveryName(r[6] != null ? r[6].toString() : null)
+                            .deliveryPhone(r[7] != null ? r[7].toString() : null)
+                            .deliveryAddress(r[8] != null ? r[8].toString() : null)
+                            .note(r[9] != null ? r[9].toString() : null)
+                            .subTotal(toBigDec(r[10]))
+                            .itemDiscountAmount(toBigDec(r[11]))
+                            .voucherDiscountAmount(toBigDec(r[12]))
+                            .deliveryFee(toBigDec(r[13]))
+                            .vatAmount(toBigDec(r[14]))
+                            .totalAmount(toBigDec(r[15]))
+                            .status(r[16] != null ? r[16].toString() : null)
+                            .paymentStatus(r[17] != null ? r[17].toString() : null)
                             .build();
                     @SuppressWarnings("unchecked")
                     List<Object[]> itemRows = entityManager.createNativeQuery(

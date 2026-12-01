@@ -10,7 +10,9 @@ class ForecastingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     start_date: date
-    days: int = Field(default=1, ge=1, le=90)
+    # Revenue forecasting is intentionally a next-day-only contract. The
+    # historical window is still selected by the service from the snapshot.
+    days: Literal[1] = 1
     branch_id: int | None = Field(default=None, ge=1)
 
 

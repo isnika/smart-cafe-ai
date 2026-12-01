@@ -551,6 +551,18 @@ export interface OrderDetail extends Order {
   statusHistory: OrderStatusHistory[];
 }
 
+/** Snapshot giao hàng của đúng đơn được tham chiếu bởi hóa đơn. */
+export interface DeliveryInfoSnapshot {
+  orderId?: number | null;
+  orderCode?: string | null;
+  fulfillmentType?: FulfillmentType | null;
+  deliveryName?: string | null;
+  deliveryPhone?: string | null;
+  deliveryAddress?: string | null;
+  /** Orders.note là ghi chú checkout; chỉ hiển thị như ghi chú giao hàng khi đơn Delivery. */
+  deliveryNote?: string | null;
+}
+
 // ── Cart ──────────────────────────────────────────────────────────────
 export type CartSource = 'Online' | 'QR';
 export type CartStatus = 'Active' | 'Converted' | 'Abandoned';
@@ -880,6 +892,8 @@ export interface InvoiceDetail extends Invoice {
   paymentStatus: PaymentGatewayStatus;
   paidAt: IsoDateTime;
   orders: InvoiceOrderRef[];
+  /** Có thể gồm nhiều đơn; FE phải chọn theo orderId/orderCode đang xem. */
+  deliveryInfos?: DeliveryInfoSnapshot[];
   items: InvoiceItem[];
   /** Tạm tính: tổng gross các dòng, trước giảm giá. */
   grossAmount: number;

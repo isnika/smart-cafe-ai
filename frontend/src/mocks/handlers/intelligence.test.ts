@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { configureHttp, intelligenceApi, isApiError } from '@/shared/api';
 import type { AIForecast } from '@/shared/types';
 import { BRANCH_ID, db, resetDb } from '../db';
-import { FORECAST_HISTORY_DAYS, FORECAST_HORIZON_DAYS, isoDateLocal } from '../forecast-seed';
+import { FORECAST_HISTORY_DAYS, FORECAST_HORIZON_DAYS, INGREDIENT_FORECAST_HORIZON_DAYS, isoDateLocal } from '../forecast-seed';
 import { mockConfig, url } from '../utils';
 import { MOCK_PASSWORD, resetAuthMock } from './identity';
 import { handlers } from './index';
@@ -46,10 +46,11 @@ async function raw(query: string, bearer: string | undefined = token) {
 describe('seed dự báo', () => {
   it('phủ doanh thu + 12 nguyên liệu, mỗi ngày đúng 1 dòng mới nhất, chỉ ngày đã qua có actualValue', () => {
     const latest = db.forecasts.filter((f) => f.isLatest);
-    const span = FORECAST_HISTORY_DAYS + FORECAST_HORIZON_DAYS;
-    expect(latest.filter((f) => f.forecastType === 'Revenue')).toHaveLength(span);
-    expect(latest.filter((f) => f.forecastType === 'Ingredient_Usage')).toHaveLength(12 * span);
-    expect(new Set(latest.filter((f) => f.forecastType === 'Revenue').map((f) => f.forecastDate)).size).toBe(span);
+    const revenueSpan = FORECAST_HISTORY_DAYS + FORECAST_HORIZON_DAYS;
+    const ingredientSpan = FORECAST_HISTORY_DAYS + INGREDIENT_FORECAST_HORIZON_DAYS;
+    expect(latest.filter((f) => f.forecastType === 'Revenue')).toHaveLength(revenueSpan);
+    expect(latest.filter((f) => f.forecastType === 'Ingredient_Usage')).toHaveLength(12 * ingredientSpan);
+    expect(new Set(latest.filter((f) => f.forecastType === 'Revenue').map((f) => f.forecastDate)).size).toBe(revenueSpan);
     const today = day(0);
     for (const f of latest) {
       expect(f.actualValue != null).toBe(f.forecastDate < today);
@@ -71,9 +72,8 @@ describe('GET /ai/forecasts', () => {
 
   it('lọc theo from/to (gồm cả hai đầu) và targetId', async () => {
     const range = await raw(`branchId=${BRANCH_ID}&forecastType=Revenue&from=${day(0)}&to=${day(6)}`);
-    expect(range.body).toHaveLength(7);
+    expect(range.body).toHaveLength(1);
     expect(range.body[0].forecastDate).toBe(day(0));
-    expect(range.body[6].forecastDate).toBe(day(6));
 
     const one = await raw(`branchId=${BRANCH_ID}&forecastType=Ingredient_Usage&targetId=2&from=${day(-3)}&to=${day(6)}`);
     expect(one.body).toHaveLength(10);
@@ -103,7 +103,7 @@ describe('GET /ai/forecasts', () => {
 describe('intelligenceApi.listForecasts', () => {
   it('đi qua http client, nhận đúng AIForecast[] và chuẩn hoá generatedAt thành ISO có timezone', async () => {
     const rows = await intelligenceApi.listForecasts({ branchId: BRANCH_ID, forecastType: 'Revenue', from: day(-7), to: day(6) });
-    expect(rows).toHaveLength(14);
+    expect(rows).toHaveLength(8);
     expect(rows[0]).toMatchObject({ branchId: BRANCH_ID, forecastType: 'Revenue', targetId: 0, isLatest: true });
     expect(rows[0].generatedAt).toMatch(/Z$/);
     expect(typeof rows[0].predictedValue).toBe('number');

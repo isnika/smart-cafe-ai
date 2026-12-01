@@ -226,11 +226,12 @@ Bằng chứng route tại `src/app/api/routes/forecasting.py:21-81`, schema t�
 Request:
 
 ```json
-{"start_date":"2026-11-16","days":7,"branch_id":1}
+{"start_date":"2026-11-16","days":1,"branch_id":1}
 ```
 
 - `start_date`: bắt buộc, ISO date.
-- `days`: mặc định `1`, giới hạn `1..90`.
+- `days`: luôn là `1`; endpoint chỉ dự báo doanh thu của ngày kế tiếp. Lịch sử
+  doanh thu được lấy từ forecasting snapshot để huấn luyện/tính dự báo.
 - `branch_id`: integer `>=1` hoặc null theo schema, nhưng live repository thực
   tế yêu cầu branch và trả `400` khi thiếu.
 - Forecasting snapshot dùng service-to-service credential (`X-API-Key`); không
@@ -509,7 +510,7 @@ Authorization. Không log token, API key, URL chứa order code hoặc PII.
 Ví dụ PowerShell, dùng placeholder chứ không commit secret:
 
 ```powershell
-$env:DATA_API_BASE_URL = "http://localhost:8080"
+$env:DATA_API_BASE_URL = "http://localhost:8088"
 $env:DATA_API_KEY = "<service-api-key>"
 $env:DATA_API_TIMEOUT_SECONDS = "3"
 $env:RECOMMENDATION_SOURCE_MODE = "live"
@@ -534,15 +535,15 @@ live lỗi.
 Spring Boot. Nếu Spring Boot chạy trên host:
 
 ```env
-DATA_API_BASE_URL=http://host.docker.internal:8080
-FORECASTING_DATA_API_BASE_URL=http://host.docker.internal:8080
+DATA_API_BASE_URL=http://host.docker.internal:8088
+FORECASTING_DATA_API_BASE_URL=http://host.docker.internal:8088
 DATA_API_KEY=<service-api-key>
 RECOMMENDATION_SOURCE_MODE=live
 FORECASTING_SOURCE_MODE=live
 ```
 
 Trong root `compose.yaml` hiện tại, gateway backend có service name là
-`api-gateway`, vì vậy AI container dùng `DATA_API_BASE_URL=http://api-gateway:8080`.
+`intelligence-service`, vì vậy AI container dùng `DATA_API_BASE_URL=http://host.docker.internal:8088`.
 Nếu triển khai bằng compose khác, thay bằng đúng service DNS và port nội bộ của
 BE; không dùng `localhost` giữa các container.
 
@@ -619,7 +620,7 @@ curl "http://localhost:8080/api/ai/recommendation/snapshot?branch_id=1" \
 curl -X POST http://localhost:8000/api/forecasting \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <service-or-user-token>" \
-  -d '{"start_date":"2026-11-16","days":7,"branch_id":1}'
+  -d '{"start_date":"2026-11-16","days":1,"branch_id":1}'
 
 curl -X POST http://localhost:8000/api/forecasting/products \
   -H "Content-Type: application/json" \
@@ -632,7 +633,7 @@ curl -X POST http://localhost:8000/api/forecasting/inventory \
 
 ```powershell
 $headers = @{ Authorization = "Bearer <service-or-user-token>" }
-$revenue = @{ start_date = "2026-11-16"; days = 7; branch_id = 1 } | ConvertTo-Json
+$revenue = @{ start_date = "2026-11-16"; days = 1; branch_id = 1 } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/forecasting" `
   -ContentType "application/json" -Headers $headers -Body $revenue
 

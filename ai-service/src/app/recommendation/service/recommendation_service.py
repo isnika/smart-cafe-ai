@@ -163,11 +163,15 @@ class RecommendationService:
         self.max_order_signal = max(1, int(max_order_signal))
         self.trending_window_days = max(1, int(trending_window_days))
         reference_time = as_of if as_of is not None else snapshot.generated_at
-        self.as_of = (
-            pd.Timestamp(reference_time).normalize()
-            if reference_time is not None and not pd.isna(reference_time)
-            else pd.Timestamp.now().normalize()
-        )
+        if reference_time is None or pd.isna(reference_time):
+            self.as_of = pd.Timestamp.now(tz="UTC").normalize()
+        else:
+            normalized_reference = pd.Timestamp(reference_time)
+            if normalized_reference.tzinfo is None:
+                normalized_reference = normalized_reference.tz_localize("UTC")
+            else:
+                normalized_reference = normalized_reference.tz_convert("UTC")
+            self.as_of = normalized_reference.normalize()
 
     @staticmethod
     def _repository_from_settings(
@@ -650,6 +654,23 @@ _SERVICE_CACHE_LOCK = threading.Lock()
 def get_recommendation_service(branch_id: int | None = None) -> RecommendationService:
     settings = get_recommendation_settings()
     now = time.monotonic()
+
+    # Live snapshots are the source of truth for the next recommendation call.
+    # Do not reuse a branch service within the nominal TTL: the catalog and
+    # purchase snapshot can change while the process is running. The cache is
+    # retained for explicit demo mode, where the local CSV snapshot is stable.
+    if settings.source_mode == "live":
+        repository = RecommendationService._repository_from_settings(settings)
+        return RecommendationService(
+            repository=repository,
+            recency_half_life_days=settings.recency_half_life_days,
+            max_quantity_signal=settings.max_quantity_signal,
+            max_order_signal=settings.max_order_signal,
+            trending_window_days=settings.trending_window_days,
+            model_version=settings.model_version,
+            branch_id=branch_id,
+        )
+
     with _SERVICE_CACHE_LOCK:
         cached = _SERVICE_CACHE.get(branch_id)
         if cached and cached[0] > now:

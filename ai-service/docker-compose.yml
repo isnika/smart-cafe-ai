@@ -27,9 +27,10 @@ services:
       RAG_ALLOW_MODEL_DOWNLOAD: ${RAG_ALLOW_MODEL_DOWNLOAD:-true}
       RAG_DISABLE_EMBEDDINGS: ${RAG_DISABLE_EMBEDDINGS:-false}
       RAG_WARM_EMBEDDING_MODEL: ${RAG_WARM_EMBEDDING_MODEL:-true}
-      # The backend gateway is published on the host in the local Docker setup.
-      # Operators can override this with the service-network URL in production.
-      DATA_API_BASE_URL: ${DATA_API_BASE_URL:-http://host.docker.internal:8080}
+      # The local AI and backend stacks are separate Compose projects, so use
+      # the published intelligence callback port. When they share a network,
+      # override with http://intelligence-service:8088.
+      DATA_API_BASE_URL: ${DATA_API_BASE_URL:-http://host.docker.internal:8088}
       DATA_API_KEY: ${DATA_API_KEY:-}
       DATA_API_TIMEOUT_SECONDS: ${DATA_API_TIMEOUT_SECONDS:-3}
       DATA_API_CATALOG_PATH: ${DATA_API_CATALOG_PATH:-/api/ai/catalog/search}
@@ -45,7 +46,7 @@ services:
       RECOMMENDATION_MODEL_VERSION: ${RECOMMENDATION_MODEL_VERSION:-hybrid-v2}
       # Forecasting: live is the default; use demo only explicitly in local/test.
       FORECASTING_SOURCE_MODE: ${FORECASTING_SOURCE_MODE:-live}
-      FORECASTING_DATA_API_BASE_URL: ${FORECASTING_DATA_API_BASE_URL:-${DATA_API_BASE_URL:-http://host.docker.internal:8080}}
+      FORECASTING_DATA_API_BASE_URL: ${FORECASTING_DATA_API_BASE_URL:-${DATA_API_BASE_URL:-http://host.docker.internal:8088}}
       FORECASTING_DATA_API_KEY: ${FORECASTING_DATA_API_KEY:-${DATA_API_KEY:-}}
       FORECASTING_DATA_API_TIMEOUT_SECONDS: ${FORECASTING_DATA_API_TIMEOUT_SECONDS:-3}
       FORECASTING_SNAPSHOT_PATH: ${FORECASTING_SNAPSHOT_PATH:-/api/ai/forecasting/snapshot}

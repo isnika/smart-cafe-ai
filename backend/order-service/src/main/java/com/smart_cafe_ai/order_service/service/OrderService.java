@@ -231,6 +231,9 @@ public class OrderService {
         var orderRows = new ArrayList<Map<String,Object>>();
         var itemRows = new ArrayList<Map<String,Object>>();
         for (var order : branchOrders) {
+            if (order.status != Status.Completed || order.paymentStatus != PaymentStatus.Paid) {
+                continue;
+            }
             var orderTime = order.completedAt != null ? order.completedAt : order.createdAt;
             orderRows.add(new LinkedHashMap<>(Map.ofEntries(
                     Map.entry("order_id", String.valueOf(order.id)),

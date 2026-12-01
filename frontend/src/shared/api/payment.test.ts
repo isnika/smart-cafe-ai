@@ -139,6 +139,17 @@ describe('Invoices API (GET /invoices?order_id=, POST /invoices, POST /invoices/
     issued_at: '2026-11-30T09:00:02Z',
     created_at: '2026-11-30T09:00:01Z',
     orders: [{ id: 42, order_code: 'SC000042' }],
+    delivery_infos: [
+      {
+        order_id: 42,
+        order_code: 'SC000042',
+        fulfillment_type: 'Delivery',
+        delivery_name: 'Nguyễn Người Nhận',
+        delivery_phone: '0900000042',
+        delivery_address: 'Tầng 99, đường Rất Dài',
+        delivery_note: 'Gọi trước khi giao',
+      },
+    ],
     items: [
       { id: 1, invoice_id: 15, line_no: 1, description: 'Cà phê sữa đá (Size L)', unit: 'Món', quantity: '2', unit_price: '47500', amount: '95000', vat_rate: '8.00' },
     ],
@@ -168,6 +179,17 @@ describe('Invoices API (GET /invoices?order_id=, POST /invoices, POST /invoices/
       totalAmount: 85_000,
       orders: [{ id: 42, orderCode: 'SC000042' }],
     });
+    expect(inv.deliveryInfos).toEqual([
+      expect.objectContaining({
+        orderId: 42,
+        orderCode: 'SC000042',
+        fulfillmentType: 'Delivery',
+        deliveryName: 'Nguyễn Người Nhận',
+        deliveryPhone: '0900000042',
+        deliveryAddress: 'Tầng 99, đường Rất Dài',
+        deliveryNote: 'Gọi trước khi giao',
+      }),
+    ]);
     expect(inv.items).toEqual([
       expect.objectContaining({ id: 1, invoiceId: 15, quantity: 2, unitPrice: 47_500, amount: 95_000 }),
     ]);
