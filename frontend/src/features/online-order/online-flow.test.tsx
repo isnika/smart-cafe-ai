@@ -250,6 +250,16 @@ describe('checkout → đặt hàng → màn thành công (thanh toán demo ở 
 
     await fillAddress();
     await waitFor(() => expect(screen.getByText(ADDRESS)).toBeTruthy());
+    expect(db.addresses).toHaveLength(1);
+    expect(db.addresses[0]).toMatchObject({
+      userId: 'u-customer',
+      receiverName: 'Nguyễn Văn A',
+      phone: '0901234567',
+      province: 'Thành phố Hồ Chí Minh',
+      ward: 'Phường Bến Thành',
+      addressLine: '123 Đường Lê Lợi',
+      isDefault: true,
+    });
     fireEvent.change(screen.getByLabelText('Ghi chú đơn hàng'), { target: { value: 'Ít ngọt' } });
     await placeOrder();
 

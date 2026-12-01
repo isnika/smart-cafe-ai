@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, MapPin, Store } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PATHS, to } from '@/app/routes';
@@ -13,13 +14,13 @@ import { DeliveryModal } from '../components/DeliveryModal';
 import { FulfillmentBadge } from '../components/FulfillmentBadge';
 import { PriceSummary } from '../components/PriceSummary';
 import { validateDelivery, validateInvoice } from '../delivery';
-import { addressToDelivery } from '../address';
+import { addressToDelivery, deliveryToAddressInput, pickDefaultAddress, sameAddress } from '../address';
 import { useOnlineCheckout } from '../hooks/useCheckout';
-import { useDefaultAddress } from '../hooks/useDefaultAddress';
+import { useAddressBook } from '../hooks/useDefaultAddress';
 import { useOnlinePricing } from '../hooks/usePricing';
 import { browserRedirect, PAYMENT_OPTIONS, type PaymentChoice } from '../payment';
 import { useOnlineCartStore, type DeliveryDetails } from '../store';
-import { paymentApi } from '@/shared/api';
+import { identityApi, paymentApi } from '@/shared/api';
 
 const field = 'w-full rounded-lg border border-primary-100 bg-white px-4 py-3 text-body placeholder:text-gray-500 focus:border-primary-600 focus:outline-none';
 
@@ -29,11 +30,13 @@ export default function OnlineCheckoutPage() {
   const pricing = useOnlinePricing();
   const { fulfillmentType, lines, totals } = pricing;
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
   const saved = useOnlineCartStore((s) => s.delivery);
   const setDelivery = useOnlineCartStore((s) => s.setDelivery);
   const { submit, isSubmitting, error, pendingOrder } = useOnlineCheckout();
-  // Sổ địa chỉ (GET /users/me/addresses): chưa chọn địa chỉ nào thì dùng địa chỉ mặc định. Không đổi giao diện.
-  const defaultAddress = useDefaultAddress(fulfillmentType === 'Delivery').address;
+  // Sổ địa chỉ (GET /users/me/addresses): chưa chọn địa chỉ nào thì dùng địa chỉ mặc định.
+  const addressBook = useAddressBook(fulfillmentType === 'Delivery');
+  const defaultAddress = addressBook.data ? pickDefaultAddress(addressBook.data) : undefined;
   useEffect(() => {
     if (defaultAddress && !useOnlineCartStore.getState().delivery) setDelivery(addressToDelivery(defaultAddress));
   }, [defaultAddress, setDelivery]);
@@ -261,7 +264,13 @@ export default function OnlineCheckoutPage() {
         open={editing}
         initial={delivery}
         onClose={() => setEditing(false)}
-        onSave={(d) => {
+        onSave={async (d) => {
+          const addresses = await identityApi.listAddresses();
+          const addressInput = deliveryToAddressInput(d, addresses.length === 0);
+          if (!addresses.some((address) => sameAddress(address, addressInput))) {
+            await identityApi.createAddress(addressInput);
+            await queryClient.invalidateQueries({ queryKey: ['identity', 'addresses', user?.id] });
+          }
           setDelivery(d);
           setAddressError(false);
           setEditing(false);

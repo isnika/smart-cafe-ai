@@ -17,7 +17,7 @@ export function DeliveryModal({
   open: boolean;
   initial: DeliveryDetails;
   onClose: () => void;
-  onSave: (d: DeliveryDetails) => void;
+  onSave: (d: DeliveryDetails) => void | Promise<void>;
 }) {
   return (
     <Modal open={open} onClose={onClose} title="Địa chỉ giao hàng">
@@ -27,10 +27,12 @@ export function DeliveryModal({
   );
 }
 
-function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; onClose: () => void; onSave: (d: DeliveryDetails) => void }) {
+function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; onClose: () => void; onSave: (d: DeliveryDetails) => void | Promise<void> }) {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<DeliveryErrors>({});
   const [locationError, setLocationError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [provinceCode, setProvinceCode] = useState('');
   const [wardCode, setWardCode] = useState('');
   const provinces = useQuery({ queryKey: ['locations-v2', 'provinces'], queryFn: ({ signal }) => listProvinces(signal), staleTime: 3600000 });
@@ -50,7 +52,7 @@ function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; 
       return next;
     });
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const detail = (draft.addressDetail ?? draft.addressLine).trim();
     const complete = { ...draft, addressDetail: detail, addressLine: formatDeliveryAddress({ addressLine: detail, ward: draft.ward ?? '', district: draft.district ?? '', province: draft.province ?? '' }) };
@@ -59,7 +61,17 @@ function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; 
     setErrors(found);
     const validLocation = !!selectedProvince && !!wards.data?.some((w) => w.code === selectedWard && w.provinceCode === selectedProvince && w.name === draft.ward);
     setLocationError(validLocation ? '' : 'Vui lòng chọn tỉnh và phường/xã hợp lệ.');
-    if (Object.keys(found).length === 0 && validLocation) onSave(normalizeDelivery(complete));
+    if (Object.keys(found).length === 0 && validLocation) {
+      setSaving(true);
+      setSaveError('');
+      try {
+        await onSave(normalizeDelivery(complete));
+      } catch (error) {
+        setSaveError(error instanceof Error ? `Không thể lưu địa chỉ vào hồ sơ: ${error.message}` : 'Không thể lưu địa chỉ vào hồ sơ. Vui lòng thử lại.');
+      } finally {
+        setSaving(false);
+      }
+    }
   }
 
   return (
@@ -70,11 +82,12 @@ function DeliveryForm({ initial, onClose, onSave }: { initial: DeliveryDetails; 
       <LocationSelect key={selectedProvince} label="Phường / xã" placeholder="Chọn phường / xã" value={selectedWard} options={wards.data ?? []} disabled={!selectedProvince} loading={wards.isLoading} error={wards.isError} onRetry={() => void wards.refetch()} onChange={(code) => { setWardCode(code); setDraft((d) => ({ ...d, ward: wards.data?.find((w) => w.code === code)?.name ?? '', district: '', latitude: undefined, longitude: undefined })); }} />
       {locationError && <p role="alert" className="text-caption text-error-strong">{locationError}</p>}
       <Input label="Địa chỉ chi tiết" placeholder="Số nhà, tên đường" value={draft.addressDetail ?? draft.addressLine} onChange={set('addressDetail')} error={errors.addressLine} autoComplete="street-address" />
+      {saveError && <p role="alert" className="text-caption text-error-strong">{saveError}</p>}
       <div className="flex gap-2 pt-1">
-        <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
+        <Button type="button" variant="outline" className="flex-1" onClick={onClose} disabled={saving}>
           Huỷ
         </Button>
-        <Button type="submit" className="flex-1">
+        <Button type="submit" className="flex-1" loading={saving}>
           Lưu địa chỉ
         </Button>
       </div>
