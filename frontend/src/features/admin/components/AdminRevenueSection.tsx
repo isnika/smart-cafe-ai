@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatVnd } from '@/shared/lib';
 import { Badge, Button, Card } from '@/shared/ui';
+import { DateField } from '@/features/manager-dashboard/components/DateField';
 import {
   useAdminRevenueOverview,
   useAdminRevenueByBranches,
@@ -21,36 +22,19 @@ import {
 import { AdminRevenueTimelineChart } from './AdminRevenueTimelineChart';
 import { AdminBranchRevenueChart } from './AdminBranchRevenueChart';
 
-type TimeRangePreset = '7d' | '30d' | 'month' | 'all';
-
-function getDateRange(preset: TimeRangePreset): { from: string; to: string } {
-  const today = new Date();
-  const to = today.toISOString().split('T')[0];
-
-  if (preset === '7d') {
-    const d = new Date(today);
-    d.setDate(d.getDate() - 7);
-    return { from: d.toISOString().split('T')[0], to };
-  }
-  if (preset === '30d') {
-    const d = new Date(today);
-    d.setDate(d.getDate() - 30);
-    return { from: d.toISOString().split('T')[0], to };
-  }
-  if (preset === 'month') {
-    const d = new Date(today.getFullYear(), today.getMonth(), 1);
-    return { from: d.toISOString().split('T')[0], to };
-  }
-  // 'all'
-  return { from: '2025-01-01', to };
-}
+const localDateString = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 export function AdminRevenueSection() {
-  const [preset, setPreset] = useState<TimeRangePreset>('30d');
+  const today = localDateString(new Date());
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
   const [groupBy, setGroupBy] = useState<'day' | 'week' | 'month'>('day');
-
-  const { from, to } = useMemo(() => getDateRange(preset), [preset]);
 
   const overviewParams = useMemo(
     () => ({
@@ -116,59 +100,36 @@ export function AdminRevenueSection() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Time range preset selector */}
-          <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setPreset('7d')}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                preset === '7d' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
+        <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2">
+          <DateField
+            label="Từ ngày"
+            value={from}
+            max={to < today ? to : today}
+            onChange={(nextFrom) => {
+              setFrom(nextFrom);
+              if (nextFrom > to) setTo(nextFrom);
+            }}
+          />
+          <DateField
+            label="Đến ngày"
+            value={to}
+            min={from}
+            max={today}
+            onChange={setTo}
+          />
+          <div className="sm:col-span-2 sm:flex sm:justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="gap-1.5"
+              aria-label="Làm mới dữ liệu doanh thu"
             >
-              7 ngày
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreset('30d')}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                preset === '30d' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              30 ngày
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreset('month')}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                preset === 'month' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              Tháng này
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreset('all')}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                preset === 'all' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              Toàn thời gian
-            </button>
+              <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              Làm mới
+            </Button>
           </div>
-
-          {/* Refresh button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="gap-1.5"
-            aria-label="Làm mới dữ liệu doanh thu"
-          >
-            <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Làm mới
-          </Button>
         </div>
       </div>
 

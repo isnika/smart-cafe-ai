@@ -126,6 +126,17 @@ describe("/staff — Dashboard", () => {
     expect(screen.queryByRole("button", { name: "Xác nhận đã thu tiền (COD)" })).toBeNull();
   });
 
+  it("hiển thị thông tin nhận hàng trong chi tiết đơn giao hàng", async () => {
+    const delivery = db.orders.find((order) => order.fulfillmentType === "Delivery")!;
+    loginAs("Staff", { id: "u-staff", branchId: 1, roleNameRaw: "ROLE_STAFF" });
+    renderApp(`/staff/orders/${delivery.id}`);
+
+    const customerInfo = await screen.findByRole("region", { name: "Thông tin khách hàng" });
+    expect(within(customerInfo).getByText(delivery.deliveryName!)).toBeTruthy();
+    expect(within(customerInfo).getByText(delivery.deliveryPhone!)).toBeTruthy();
+    expect(within(customerInfo).getByText(delivery.deliveryAddress!)).toBeTruthy();
+  });
+
   it("thu ngân vào được màn bàn & phiên bàn", async () => {
     const { router } = renderApp("/staff/tables");
     expect(

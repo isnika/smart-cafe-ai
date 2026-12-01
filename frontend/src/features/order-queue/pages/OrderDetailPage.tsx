@@ -195,6 +195,18 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
             <Badge tone="warning">{STATUS_LABEL[order.status]}</Badge>
           </div>
 
+          {order.fulfillmentType === 'Delivery' &&
+            (order.deliveryName || order.deliveryPhone || order.deliveryAddress) && (
+              <section aria-label="Thông tin khách hàng" className="mt-4 rounded-lg border border-gray-200 p-4">
+                <h3 className="text-body font-medium text-gray-900">Giao tới</h3>
+                <div className="mt-1 space-y-0.5 text-caption text-gray-600">
+                  {order.deliveryName && <p>{order.deliveryName}</p>}
+                  {order.deliveryPhone && <p>{order.deliveryPhone}</p>}
+                  {order.deliveryAddress && <p>{order.deliveryAddress}</p>}
+                </div>
+              </section>
+            )}
+
           <h3 className="mb-2 mt-5 border-t border-gray-100 pt-4 text-caption font-semibold uppercase text-gray-500">Danh sách món đã đặt</h3>
           <ul className="space-y-3">
             {order.items.map((i) => (

@@ -30,6 +30,20 @@ describe('branch revenue filter', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminRevenueSection /></QueryClientProvider>);
     await screen.findAllByText('566.000\u0111');
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    expect(requests.some((r) =>
+      r.pathname.endsWith('/revenue') && r.searchParams.get('from') === today && r.searchParams.get('to') === today,
+    )).toBe(true);
+    const previousDate = new Date(now);
+    previousDate.setDate(previousDate.getDate() - 1);
+    const previousDay = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, '0')}-${String(previousDate.getDate()).padStart(2, '0')}`;
+    fireEvent.change(screen.getByRole('textbox', { name: 'Từ ngày' }), {
+      target: { value: `${previousDay.slice(8, 10)}/${previousDay.slice(5, 7)}/${previousDay.slice(0, 4)}` },
+    });
+    await waitFor(() => expect(requests.some((r) =>
+      r.pathname.endsWith('/revenue') && r.searchParams.get('from') === previousDay && r.searchParams.get('to') === today,
+    )).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: /Nguy\u1ec5n Hu\u1ec7 \(Q1\)/ }));
     await waitFor(() => expect(requests.some((r) => r.pathname.endsWith('/revenue') && r.searchParams.get('branch_id') === '1')).toBe(true));
     await waitFor(() => expect(requests.some((r) => r.pathname.endsWith('/branches') && r.searchParams.get('branch_id') === '1')).toBe(true));
