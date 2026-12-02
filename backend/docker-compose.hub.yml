@@ -473,6 +473,7 @@ services:
 
 networks:
   smartcafe-network:
+    name: smartcafe-network
     driver: bridge
 
 volumes:
