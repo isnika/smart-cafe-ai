@@ -12,7 +12,8 @@ export default defineConfig({
   server: {
     port: 5173,
     open: '/home',
-    allowedHosts: ['belong-interior-antibody-settle.trycloudflare.com'],
+    // Quick Tunnel hostname changes when cloudflared is restarted.
+    allowedHosts: ['.trycloudflare.com'],
     // Gateway expose /api/v1/...; proxy keeps browser requests same-origin in dev.
     proxy: {
       // Translate service paths used by the frontend to the gateway's public routes.
