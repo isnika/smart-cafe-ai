@@ -93,3 +93,36 @@ export const adjustInventory = (input: AdjustInventoryInput) => http.post<Invent
 export const listPurchaseOrders = (branchId: number, status?: PurchaseOrderStatus) =>
   http.get<PurchaseOrder[]>(`${P}/purchase-orders`, { query: { branchId, status } });
 export const getPurchaseOrder = (id: number) => http.get<PurchaseOrderDetail>(`${P}/purchase-orders/${id}`);
+
+export interface RecipeItem {
+  id?: number;
+  ingredientId: number;
+  ingredientName?: string;
+  unit?: string;
+  quantityRequired: number;
+  averageCost?: number;
+  lineCost?: number;
+}
+
+interface Recipe {
+  variantId: number;
+  items: RecipeItem[];
+  costPrice: number;
+}
+
+interface RecipeSummary {
+  variantId: number;
+  ingredientCount: number;
+  costPrice: number;
+}
+
+export const listRecipeSummaries = (query: { page?: number; size?: number } = {}) =>
+  http.get<RecipeSummary[]>(`${P}/recipes`, { query });
+
+export const getRecipeByVariant = (variantId: number) =>
+  http.get<Recipe>(`${P}/recipes/variants/${variantId}`);
+
+export const setRecipeForVariant = (
+  variantId: number,
+  input: { items: Pick<RecipeItem, 'ingredientId' | 'quantityRequired'>[] },
+) => http.put<Recipe>(`${P}/recipes/variants/${variantId}`, input);
