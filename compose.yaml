@@ -1,59 +1,12 @@
-name: smart-cafe
+name: smart-cafe-ai
+
+include:
+  - path:
+      - ./backend/docker-compose.yml
+      - ./backend/docker-compose.cloud.yml
+    env_file: ./backend/.env
 
 services:
-  database:
-    image: mysql:8.4
-    environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_cafe}
-      MYSQL_USER: ${MYSQL_USER:-smart_cafe}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Dien MYSQL_PASSWORD trong .env root}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Dien MYSQL_ROOT_PASSWORD trong .env root}
-
-    ports:
-      - "${MYSQL_PORT:-3306}:3306"
-
-    volumes:
-      - mysql-data:/var/lib/mysql
-
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - 'mysqladmin ping -h localhost -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent'
-      interval: 10s
-      timeout: 5s
-      retries: 15
-      start_period: 30s
-
-    restart: unless-stopped
-
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-
-    ports:
-      - "${BACKEND_PORT:-8080}:8080"
-
-    env_file:
-      - ./backend/.env
-
-    environment:
-      SERVER_PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/${MYSQL_DATABASE:-smart_cafe}?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
-      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-smart_cafe}
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Dien MYSQL_PASSWORD trong .env root}
-
-      # Đổi tên biến theo cấu hình thực tế của backend.
-      AI_SERVICE_URL: http://ai-service:8000
-
-    depends_on:
-      database:
-        condition: service_healthy
-      ai-service:
-        condition: service_started
-
-    restart: unless-stopped
-
   ai-service:
     build:
       context: ./ai-service
@@ -66,6 +19,8 @@ services:
       - ./ai-service/.env
 
     environment:
+      DATA_API_BASE_URL: http://intelligence-service:8088
+      FORECASTING_DATA_API_BASE_URL: http://intelligence-service:8088
       # Ollama chạy trên máy Windows.
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       HF_HOME: /app/.cache/huggingface
@@ -73,6 +28,14 @@ services:
     volumes:
       - huggingface-cache:/app/.cache/huggingface
 
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+    networks: [smartcafe-network]
     restart: unless-stopped
 
   frontend:
@@ -88,16 +51,18 @@ services:
         required: false
 
     environment:
-      API_PROXY_TARGET: http://backend:8080
+      API_PROXY_TARGET: http://api-gateway:8080
       AI_PROXY_TARGET: http://ai-service:8000
       VITE_API_BASE_URL: /api/v1
 
     depends_on:
-      backend:
+      api-gateway:
+        condition: service_healthy
+      ai-service:
         condition: service_started
 
+    networks: [smartcafe-network]
     restart: unless-stopped
 
 volumes:
-  mysql-data:
   huggingface-cache:

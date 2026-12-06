@@ -1,0 +1,85 @@
+# Apply after docker-compose.yml or docker-compose.hub.yml.
+x-cloud-database: &cloud-database
+  SPRING_JPA_HIBERNATE_DDL_AUTO: none
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${DB_POOL_MAX_SIZE:-4}
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${DB_POOL_MIN_IDLE:-0}
+
+x-cloud-service: &cloud-service
+  depends_on:
+    mysql:
+      condition: service_healthy
+      required: false
+  healthcheck:
+    start_period: 4m
+
+services:
+  mysql:
+    profiles: [local-db]
+
+  api-gateway:
+    healthcheck:
+      start_period: 4m
+
+  identity-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_identity_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  catalog-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_catalog_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  store-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_store_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  order-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_order_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  payment-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_payment_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  inventory-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_inventory_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  engagement-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      ENGAGEMENT_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_engagement_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      ENGAGEMENT_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      ENGAGEMENT_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+
+  intelligence-service:
+    <<: *cloud-service
+    environment:
+      <<: *cloud-database
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:?Set DB_HOST in backend/.env}:${DB_PORT:-4000}/smart_cafe_intelligence_db?${DB_JDBC_OPTIONS:-sslMode=VERIFY_IDENTITY&connectionTimeZone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in backend/.env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}

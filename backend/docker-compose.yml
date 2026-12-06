@@ -479,6 +479,7 @@ services:
       # ai-service is commonly exposed on the host during local Docker runs.
       # Override with http://ai-service:8000 when it is on this compose network.
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://host.docker.internal:8000}
+      DATA_API_KEY: ${DATA_API_KEY:-smart-cafe-internal-ai-key}
       CATALOG_INTERNAL_BASE_URL: ${CATALOG_INTERNAL_BASE_URL:-http://catalog-service:8082}
       ORDER_INTERNAL_BASE_URL: ${ORDER_INTERNAL_BASE_URL:-http://order-service:8084}
       INVENTORY_INTERNAL_BASE_URL: ${INVENTORY_INTERNAL_BASE_URL:-http://inventory-service:8086}

@@ -42,6 +42,41 @@ backend/
 
 The previous modular-monolith prototype under `backend/src/main/java/com/smartcafe/backend/modules` was removed so this folder now represents the microservice design only.
 
+## TiDB Cloud
+
+Keep the eight service databases on the same TiDB instance. Set `DB_HOST`, `DB_PORT`,
+`DB_USERNAME`, and `DB_PASSWORD` in `backend/.env` using the connection parameters
+from TiDB Cloud. The default JDBC options verify the TLS certificate and hostname.
+Keep the same `DATA_API_KEY` in `backend/.env` and `ai-service/.env`. If
+`FORECASTING_DATA_API_KEY` is set separately, use the same value there.
+
+For an existing TiDB deployment based on the older schema, run
+[`tidb_cloud_compatibility.sql`](../database/migrations/tidb_cloud_compatibility.sql)
+with a TLS-enabled MySQL client. This migration extends the existing schema and
+preserves its business rows. The demo seed truncates tables and is intended for a
+fresh demo database.
+
+Run the frontend, backend, RabbitMQ and AI service together from the repository root
+after packaging the backend JARs.
+
+```powershell
+docker compose up -d --build
+```
+
+For just the cloud-backed backend, run from `backend/`. The cloud override also works
+with `docker-compose.hub.yml` as the base file.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.cloud.yml up -d
+```
+
+To run a packaged backend service directly on Windows with the same TiDB settings,
+start its dependencies and run the following from `backend/`.
+
+```powershell
+.\Start-CloudService.ps1 -Service catalog-service
+```
+
 ## Docker Compose
 
 On Windows, install JDK 17 and start Docker Desktop. From the repository root,

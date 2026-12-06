@@ -22,6 +22,10 @@ foreach ($service in $Services) {
             $settings[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
         }
     }
+    $cloud = & (Join-Path $backendRoot 'Get-CloudDatabaseEnvironment.ps1') -EnvFile (Join-Path $backendRoot '.env') -Service $service
+    if ($cloud) {
+        foreach ($name in $cloud.Keys) { $settings[$name] = $cloud[$name] }
+    }
     foreach ($name in @('SPRING_DATASOURCE_URL','SPRING_DATASOURCE_USERNAME','SPRING_DATASOURCE_PASSWORD','JWT_SECRET','STORE_INTERNAL_API_KEY')) {
         if (-not $settings[$name]) { throw "Thiếu $name trong $envFile" }
     }
