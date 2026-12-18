@@ -35,30 +35,29 @@ Các lệnh dưới đây chạy trong thư mục `smart-cafe-ai/backend`. Sao c
   ```bash
   cp .env.example .env
   ```
-*(Các tham số mặc định trong file `.env` đã được cấu hình sẵn để chạy cục bộ ổn định).*
+Điền `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` của cụm TiDB Cloud có đủ tám schema. [Hướng dẫn TiDB Cloud](../backend/README.md#tidb-cloud)
 
 ### Bước 3: Khởi chạy toàn bộ hệ thống bằng Docker Compose
 Chạy 1 câu lệnh duy nhất:
 ```bash
-docker compose up -d
+docker compose -f docker-compose.hub.yml up -d
 ```
 
 > **Hệ thống sẽ tự động thực hiện:**
-> 1. Khởi động **MySQL 8.0** và tự động nạp toàn bộ cấu trúc bảng cùng **50 sản phẩm F&B, topping, các chi nhánh, bàn ăn và tài khoản mẫu**.
+> 1. Kết nối các dịch vụ tới **TiDB Cloud**.
 > 2. Khởi động **RabbitMQ 3.13** làm Message Broker.
 > 3. Khởi động **Eureka Server (Discovery)** và **API Gateway**.
-> 4. Build và khởi động lần lượt **8 Business Microservices** theo đúng thứ tự phụ thuộc.
+> 4. Khởi động **8 Business Microservices** từ các image đã đóng gói.
 
 ---
 
-## 3. Cách Chạy Siêu Tốc Bằng Docker Hub (Không Cần Build Code)
+## 3. Cấu Hình Docker Hub Trên Máy Cá Nhân
 
-Nếu bạn không cần chỉnh sửa mã nguồn Java mà chỉ muốn chạy thử nghiệm hệ thống hoặc tích hợp Frontend, hãy sử dụng file compose lấy trực tiếp image từ Docker Hub:
+Để áp dụng cấu hình RabbitMQ và SMTP dành cho máy cá nhân, thêm `docker-compose.local.yml` vào lệnh khởi chạy.
 
 ```bash
-docker compose -f docker-compose.hub.yml up -d
+docker compose -f docker-compose.hub.yml -f docker-compose.local.yml up -d
 ```
-Docker sẽ tự động tải các images đã đóng gói sẵn của nhóm và khởi động hệ thống trong vòng 1-2 phút!
 
 ---
 
@@ -72,7 +71,6 @@ Sau khi hệ thống khởi động thành công, các dịch vụ sẵn sàng t
 | **API Gateway** | `8080` | `http://localhost:8080` (Điểm vào duy nhất cho Client/Frontend) |
 | **Eureka Server** | `8761` | `http://localhost:8761` (Dashboard quản lý trạng thái các microservice) |
 | **RabbitMQ Management** | `15672` | `http://localhost:15672` (User: `smartcafe` / Pass: `smartcafe-local`) |
-| **MySQL Server** | `3307` | `localhost:3307` (User: `root` / Pass: `root`) |
 | **Identity Service** | `8081` | Quản lý tài khoản, đăng nhập, phân quyền |
 | **Catalog Service** | `8082` | Menu 50 món, topping, danh mục F&B |
 | **Store Service** | `8083` | Quản lý chi nhánh, bàn ăn, nhân sự |
@@ -86,7 +84,7 @@ Sau khi hệ thống khởi động thành công, các dịch vụ sẵn sàng t
 
 ## 5. Danh Sách Tài Khoản Dùng Thử (Test Accounts)
 
-Tất cả các tài khoản dưới đây đã được nạp sẵn vào Database và có mật khẩu mặc định là: **`123456`**.
+Các tài khoản dưới đây có trên cơ sở dữ liệu demo đã nạp dữ liệu mẫu. Mật khẩu mặc định là **`123456`**.
 
 | Họ và Tên | Email Đăng Nhập | Số Điện Thoại | Vai Trò (Role) | Chức Năng |
 |---|---|---|---|---|

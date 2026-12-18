@@ -25,6 +25,7 @@ Catalog public menu APIs (categories, product search, product detail): see [setu
 backend/
 ├── .env.example
 ├── docker-compose.yml
+├── docker-compose.cloud.yml
 ├── docker-compose.hub.yml
 ├── docker-compose.local.yml
 ├── pom.xml
@@ -63,11 +64,11 @@ after packaging the backend JARs.
 docker compose up -d --build
 ```
 
-For just the cloud-backed backend, run from `backend/`. The cloud override also works
-with `docker-compose.hub.yml` as the base file.
+For just the backend, run the following from `backend/`. Both backend Compose
+files load their datasource settings from `docker-compose.cloud.yml`.
 
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.cloud.yml up -d
+docker compose up -d
 ```
 
 To run a packaged backend service directly on Windows with the same TiDB settings,
@@ -89,8 +90,8 @@ cd backend
 docker compose up -d --build
 ```
 
-Configure `backend/.env` from `.env.example` if you need to override the
-Compose defaults. The first Maven build may download dependencies. Check
+Create `backend/.env` from `.env.example` if it is missing and fill in the TiDB
+Cloud connection settings before starting. The first Maven build may download dependencies. Check
 container status or logs from `backend/` with `docker compose ps -a`
 and `docker compose logs --tail=100`.
 
@@ -112,7 +113,7 @@ Compose loads `backend/.env` automatically when run from `backend/`. To run from
 docker compose --env-file backend/.env -f backend/docker-compose.hub.yml -f backend/docker-compose.local.yml up -d
 ```
 
-The project name remains `smart-cafe-ai` so existing Compose volumes and networks keep the same names. Database initialization scripts remain in `../database/`.
+The project name is `smart-cafe-ai`. The application schemas and data live in TiDB Cloud.
 
 When editing Identity locally while using the Docker Hub stack, package the service and build the image under the same name referenced by `docker-compose.hub.yml`. Run from `backend/`:
 

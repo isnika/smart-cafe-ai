@@ -1,21 +1,14 @@
-# Apply after docker-compose.yml or docker-compose.hub.yml.
+# Shared TiDB Cloud settings for the backend Compose services.
 x-cloud-database: &cloud-database
   SPRING_JPA_HIBERNATE_DDL_AUTO: none
   SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${DB_POOL_MAX_SIZE:-4}
   SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${DB_POOL_MIN_IDLE:-0}
 
 x-cloud-service: &cloud-service
-  depends_on:
-    mysql:
-      condition: service_healthy
-      required: false
   healthcheck:
     start_period: 4m
 
 services:
-  mysql:
-    profiles: [local-db]
-
   api-gateway:
     healthcheck:
       start_period: 4m

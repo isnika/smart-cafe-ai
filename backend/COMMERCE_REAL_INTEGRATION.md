@@ -1,31 +1,28 @@
 # Giao tiếp thật Order → Catalog → Store
 
-Runtime dùng MySQL riêng cho từng service và gọi REST trực tiếp bằng `java.net.http.HttpClient`. Không có bean mock, H2 hoặc dữ liệu dự phòng trong `src/main`. H2 và Mockito hiện có chỉ phục vụ các bài kiểm thử riêng; chúng không phải cách lấy dữ liệu khi chạy ứng dụng.
+Mỗi service dùng schema riêng trên TiDB Cloud và gọi REST qua `java.net.http.HttpClient`. H2 và Mockito phục vụ các bài kiểm thử riêng.
 
 Luồng đọc sản phẩm/giá:
 
 1. `HttpOrderDependencies.resolve` gửi `POST http://localhost:8082/internal/catalog/resolve` với `X-Service-Key`, body có `branch_id` và `items`.
 2. Catalog xác thực `CATALOG_INTERNAL_API_KEY`, gọi Store qua `GET http://localhost:8083/internal/branches/{id}` với `STORE_INTERNAL_API_KEY` để kiểm tra chi nhánh.
-3. Store đọc bảng Branches trong MySQL Store. Catalog đọc sản phẩm/giá/topping trong MySQL Catalog và trả `data.items`.
-4. Order tính tiền từ response và lưu snapshot khi tạo đơn vào MySQL Order. Không truy vấn trực tiếp database của service khác.
+3. Store đọc bảng Branches trong schema Store. Catalog đọc sản phẩm, giá và topping trong schema Catalog rồi trả `data.items`.
+4. Order tính tiền từ response và lưu snapshot trong schema Order khi tạo đơn.
 
 Thiếu khóa, service không chạy, chi nhánh không tồn tại hoặc sản phẩm không hợp lệ sẽ trả lỗi; không tự tạo chi nhánh, chọn chi nhánh giả hay trả giá mẫu để cho request thành công. Internal Branch của Store đã kiểm tra X-Service-Key; public Branch API vẫn giữ luồng hiện có.
 
 ## Cấu hình local
 
-Tạo `.env` riêng trong từng thư mục `backend/store-service`, `backend/catalog-service`, `backend/order-service`; các file này được gitignore. Không dùng chung `SPRING_DATASOURCE_URL` của Identity cho cả ba service.
+Điền `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` trong `backend/.env`. Script tạo URL JDBC đến đúng schema TiDB cho từng service. Tạo thêm `.env` trong từng thư mục `backend/store-service`, `backend/catalog-service`, `backend/order-service` cho cấu hình tích hợp.
 
 Mỗi file có:
 
 ```dotenv
-SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3306/smart_cafe_<service>_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
-SPRING_DATASOURCE_USERNAME=<MySQL user thật>
-SPRING_DATASOURCE_PASSWORD=<MySQL password thật>
 JWT_SECRET=<cùng giá trị với Identity>
 STORE_INTERNAL_API_KEY=<khóa dùng chung giữa Store, Catalog và Order>
 ```
 
-Thay `<service>` bằng `store`, `catalog` hoặc `order` tương ứng. Catalog và Order cần thêm:
+Catalog và Order cần thêm các biến sau.
 
 ```dotenv
 STORE_INTERNAL_BASE_URL=http://localhost:8083/internal
@@ -50,7 +47,7 @@ Script nạp `.env` riêng cho mỗi tiến trình, build rồi chạy cửa s�
 
 ## Kiểm tra không dùng mock
 
-`OrderCatalogLiveIT` là bài kiểm tra opt-in: dùng Spring bean `HttpOrderDependencies` thật, datasource MySQL thật và hai tiến trình Catalog/Store thật. Không dùng profile test, MockBean hay server trả response dựng sẵn. Không chạy trong bộ test mặc định.
+`OrderCatalogLiveIT` là bài kiểm tra opt-in dùng Spring bean `HttpOrderDependencies`, datasource TiDB và hai tiến trình Catalog/Store.
 
 Sau khi nạp các biến của Order vào shell:
 
@@ -71,7 +68,7 @@ Một bài kiểm tra yêu cầu chi nhánh không tồn tại phải bị từ 
 - `backend/catalog-service/pom.xml`, `backend/store-service/pom.xml`: phiên bản Lombok và annotation processing đã build được với JDK 26 trên máy, vẫn target Java 17.
 - `backend/store-service/src/main/java/com/smart_cafe_ai/store_service/controller/InternalBranchController.java`: xác thực request nội bộ trước khi đọc chi nhánh.
 - `backend/tools/Start-CommerceServices.ps1`: chạy ba service với cấu hình riêng, không mock.
-- `backend/order-service/src/test/java/com/smart_cafe_ai/order_service/OrderCatalogLiveIT.java`: kiểm tra REST thật và MySQL thật.
+- `backend/order-service/src/test/java/com/smart_cafe_ai/order_service/OrderCatalogLiveIT.java`: kiểm tra REST và kết nối JDBC.
 - `backend/COMMERCE_REAL_INTEGRATION.md`: hướng dẫn và phạm vi kiểm chứng.
 
 Luồng QR/POS còn phụ thuộc endpoint phiên bàn/hồ sơ nhân viên của Store; Delivery cần tọa độ chi nhánh mà BranchResponse Store hiện chưa trả. Không coi kiểm tra resolve là xác nhận toàn bộ checkout hoặc mọi tích hợp Backend 2 đã hoàn tất. REST voucher/đổi tem Order–Engagement đã được bổ sung; xem [ORDER_ENGAGEMENT_INTEGRATION.md](ORDER_ENGAGEMENT_INTEGRATION.md).

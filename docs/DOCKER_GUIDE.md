@@ -1,12 +1,12 @@
 # Hướng Dẫn Build & Vận Hành Docker Toàn Diện (Smart Café AI)
 
-Tài liệu hướng dẫn chi tiết cách build Docker tối ưu nhất cho toàn bộ hệ thống Microservices, hạ tầng Database (MySQL), Message Broker (RabbitMQ), Service Discovery (Eureka), và API Gateway.
+Tài liệu hướng dẫn build Docker cho các microservice sử dụng TiDB Cloud, RabbitMQ, Eureka và API Gateway.
 
 ---
 
 ## 1. Kiến Trúc & Chiến Lược Tối Ưu Hóa Docker
 
-Hệ thống bao gồm **10 Spring Boot Microservices**, **MySQL 8.0**, và **RabbitMQ 3.13**. Để build và chạy mượt mà trên môi trường máy cá nhân hoặc Cloud Server:
+Hệ thống bao gồm **10 Spring Boot Microservices**, **TiDB Cloud**, và **RabbitMQ 3.13**.
 
 ### 1.1 Tối ưu hóa kích thước Image (Base Image siêu nhẹ)
 - **Base Image:** `eclipse-temurin:17-jre-alpine` (chỉ chứa JRE tối giản trên nền tAlpine Linux, dung lượng mỗi image chỉ ~**140MB**, thay vì > **550MB** nếu dùng JDK thông thường).
@@ -26,7 +26,7 @@ Nếu 10 microservices chạy mặc định với JVM Heap tự do, hệ thống
 - **Eureka Server & API Gateway:** `-Xms64m -Xmx192m` / `-Xms128m -Xmx256m` (Netty & Discovery rất nhẹ).
 - **Core Microservices:** `-Xms128m -Xmx384m` (Bộ nhớ heap tối đa 384MB).
 - **Docker Memory Limit:** Giới hạn cgroup tối đa 512MB/service.
-- **Tổng dung lượng RAM cần thiết:** Chỉ khoảng **3.5GB - 4.5GB** cho toàn bộ 13 containers (10 services + MySQL + RabbitMQ + Mailpit)!
+- **Tổng dung lượng RAM cần thiết:** Khoảng **3.5GB - 4.5GB** cho 10 microservice, RabbitMQ và Mailpit.
 
 ---
 
@@ -34,7 +34,6 @@ Nếu 10 microservices chạy mặc định với JVM Heap tự do, hệ thống
 
 | Tên Container | Vai trò | Cổng Host | Endpoint Kiểm Tra |
 | :--- | :--- | :--- | :--- |
-| `smartcafe-mysql` | MySQL 8.0 (8 Databases) | `3306` | `mysqladmin ping` |
 | `smartcafe-rabbitmq` | RabbitMQ + Management UI | `5672`, `15672` | `http://localhost:15672` |
 | `smartcafe-mailpit` | Mock SMTP & Web UI | `1025`, `8025` | `http://localhost:8025` |
 | `smartcafe-discovery-server` | Eureka Service Discovery | `8761` | `http://localhost:8761` |
@@ -55,6 +54,8 @@ Nếu 10 microservices chạy mặc định với JVM Heap tự do, hệ thống
 ### Cách 1: Sử dụng Script tự động (Khuyên dùng - Nhanh nhất)
 
 Chạy trong thư mục `smart-cafe-ai/backend`:
+
+Tạo `backend/.env` từ `backend/.env.example` và điền `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` của TiDB Cloud trước khi dùng script hoặc chạy Compose.
 
 #### Trên Windows (PowerShell):
 ```powershell
@@ -98,7 +99,7 @@ docker compose up -d
 ```
 
 > [!TIP]
-> Docker Compose đã được cấu hình **Healthchecks** và điều kiện phụ thuộc (`depends_on`). MySQL và RabbitMQ sẽ khởi động trước, sau đó là Eureka Server, tiếp theo là các Core Services và cuối cùng là API Gateway.
+> Các dịch vụ kết nối trực tiếp đến TiDB Cloud khi khởi động.
 
 ---
 
@@ -131,10 +132,10 @@ docker compose up -d --no-deps payment-service
 
 ### 4. Dừng toàn bộ hệ thống:
 ```bash
-# Dừng các container nhưng giữ nguyên dữ liệu MySQL & RabbitMQ
+# Dừng các container và giữ dữ liệu
 docker compose down
 
-# Dừng và xóa toàn bộ volume dữ liệu (reset database về ban đầu)
+# Dừng và xóa volume dữ liệu RabbitMQ
 docker compose down -v
 ```
 
@@ -142,6 +143,4 @@ docker compose down -v
 
 ## 5. Dữ Liệu Khởi Tạo (Database Initialization)
 
-MySQL trong `backend/docker-compose.yml` tự động mount file [`database/smart_cafe_db.sql`](../database/smart_cafe_db.sql) qua đường dẫn `../database/smart_cafe_db.sql` vào `/docker-entrypoint-initdb.d/01-init.sql`.
-
-Trong lần đầu tiên container `smartcafe-mysql` khởi động, toàn bộ **8 cơ sở dữ liệu** cùng bảng biểu, tài khoản phân quyền và dữ liệu mẫu sẽ được tạo hoàn toàn tự động.
+Chuẩn bị tám schema trên cùng cụm TiDB Cloud. Chỉ nạp dữ liệu mẫu vào cơ sở dữ liệu demo mới. [Hướng dẫn cập nhật schema TiDB Cloud](../backend/README.md#tidb-cloud)

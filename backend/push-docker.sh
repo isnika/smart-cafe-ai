@@ -39,11 +39,6 @@ for svc in "${services[@]}"; do
   docker push "$remote_img"
 done
 
-echo "==> Building & Pushing Custom MySQL with pre-seeded data..."
-docker build -t smartcafe/mysql:latest -f ../database/Dockerfile.mysql ../database
-docker tag smartcafe/mysql:latest "${USERNAME}/smartcafe-mysql:${TAG}"
-docker push "${USERNAME}/smartcafe-mysql:${TAG}"
-
 echo "========================================================"
 echo "   HOÀN TẤT PUSH TOÀN BỘ IMAGE!"
 echo "========================================================"

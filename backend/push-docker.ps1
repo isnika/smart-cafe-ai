@@ -8,8 +8,7 @@
 
 param(
     [string]$Username = "nguyenchanhkhue",
-    [string]$Tag = "latest",
-    [switch]$IncludeMysql = $true
+    [string]$Tag = "latest"
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,10 +18,9 @@ Write-Host "   SMART CAFE AI - PUSH IMAGES TO DOCKER HUB            " -Foregroun
 Write-Host "========================================================`n" -ForegroundColor Cyan
 Write-Host "Target Hub Account : $Username" -ForegroundColor Yellow
 Write-Host "Image Tag          : $Tag" -ForegroundColor Yellow
-Write-Host "Include MySQL Image: $IncludeMysql`n" -ForegroundColor Yellow
 
 # Kiểm tra đăng nhập Docker Hub
-Write-Host "[1/3] Kiểm tra trạng thái đăng nhập Docker..." -ForegroundColor Green
+Write-Host "[1/2] Kiểm tra trạng thái đăng nhập Docker..." -ForegroundColor Green
 docker info 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Docker daemon chưa khởi động. Vui lòng mở Docker Desktop!" -ForegroundColor Red
@@ -46,7 +44,7 @@ $services = @(
 )
 
 # 2. Tag & Push Microservices
-Write-Host "[2/3] Tag & Push 10 Microservices..." -ForegroundColor Green
+Write-Host "[2/2] Tag & Push 10 Microservices..." -ForegroundColor Green
 
 foreach ($svc in $services) {
     $localImage = "smartcafe/${svc}:latest"
@@ -69,29 +67,11 @@ foreach ($svc in $services) {
     docker push $remoteImage
 }
 
-# 3. Build & Push Custom MySQL (nếu bật)
-if ($IncludeMysql) {
-    Write-Host "--------------------------------------------------------" -ForegroundColor DarkGray
-    Write-Host "[3/3] Đóng gói & Push Custom MySQL (có sẵn 50 sản phẩm & data)..." -ForegroundColor Cyan
-    
-    $mysqlLocal = "smartcafe/mysql:latest"
-    $mysqlRemote = "${Username}/smartcafe-mysql:${Tag}"
-
-    Write-Host "  -> Building $mysqlLocal từ ../database/Dockerfile.mysql..." -ForegroundColor Gray
-    docker build -t $mysqlLocal -f ../database/Dockerfile.mysql ../database
-
-    Write-Host "  -> Tagging $mysqlLocal -> $mysqlRemote" -ForegroundColor Gray
-    docker tag $mysqlLocal $mysqlRemote
-
-    Write-Host "  -> Pushing $mysqlRemote..." -ForegroundColor Green
-    docker push $mysqlRemote
-}
-
 Write-Host "`n========================================================" -ForegroundColor Green
 Write-Host "   HOÀN TẤT PUSH TOÀN BỘ IMAGE LÊN DOCKER HUB!           " -ForegroundColor Green
 Write-Host "========================================================`n" -ForegroundColor Green
 Write-Host "Người khác có thể pull và chạy hệ thống bằng cách:" -ForegroundColor Cyan
-Write-Host "  1. Tải file backend/docker-compose.hub.yml" -ForegroundColor White
-Write-Host "  2. Thay 'smartcafe/<service>' thành '$Username/smartcafe-<service>:$Tag'" -ForegroundColor White
+Write-Host "  1. Tải backend/docker-compose.hub.yml và backend/docker-compose.cloud.yml" -ForegroundColor White
+Write-Host "  2. Đặt DOCKERHUB_USERNAME=$Username, TAG=$Tag và thông tin TiDB Cloud trong backend/.env" -ForegroundColor White
 Write-Host "  3. Chạy lệnh: docker compose -f docker-compose.hub.yml up -d" -ForegroundColor White
 Write-Host ""

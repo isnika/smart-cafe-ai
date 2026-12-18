@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('store-service','catalog-service','order-service')]
     [string[]]$Services = @('store-service','catalog-service','order-service'),
     [string]$JavaHome = $env:JAVA_HOME,
@@ -23,14 +23,10 @@ foreach ($service in $Services) {
         }
     }
     $cloud = & (Join-Path $backendRoot 'Get-CloudDatabaseEnvironment.ps1') -EnvFile (Join-Path $backendRoot '.env') -Service $service
-    if ($cloud) {
-        foreach ($name in $cloud.Keys) { $settings[$name] = $cloud[$name] }
-    }
-    foreach ($name in @('SPRING_DATASOURCE_URL','SPRING_DATASOURCE_USERNAME','SPRING_DATASOURCE_PASSWORD','JWT_SECRET','STORE_INTERNAL_API_KEY')) {
+    if (-not $cloud) { throw 'Cấu hình kết nối TiDB Cloud trong backend/.env.' }
+    foreach ($name in $cloud.Keys) { $settings[$name] = $cloud[$name] }
+    foreach ($name in @('JWT_SECRET','STORE_INTERNAL_API_KEY')) {
         if (-not $settings[$name]) { throw "Thiếu $name trong $envFile" }
-    }
-    if ($settings['SPRING_DATASOURCE_URL'] -notlike "jdbc:mysql:*smart_cafe_$($service.Replace('-service',''))_db*") {
-        throw "Datasource $service phải trỏ MySQL riêng của service; kiểm tra $envFile."
     }
     if ($service -ne 'store-service' -and -not $settings['CATALOG_INTERNAL_API_KEY']) { throw "Thiếu CATALOG_INTERNAL_API_KEY trong $envFile" }
     $socket = New-Object System.Net.Sockets.TcpClient

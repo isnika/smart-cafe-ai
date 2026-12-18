@@ -10,6 +10,6 @@ Dữ liệu trong `database/inventory-*-sample.sql` là mẫu tham khảo, khôn
 
 Đối với MySQL Docker đã kiểm tra ngày 29/11/2026: menu gồm 50 món và 88 biến thể đã được thêm 214 dòng công thức mẫu và 21 điều chỉnh tùy chọn theo `database/inventory-docker-sample.sql`. Đã bổ sung 41 nguyên liệu còn thiếu và không thay đổi 12 dòng tồn ban đầu. Các nguyên liệu chưa có tồn cần được nhập kho trước khi sử dụng; định lượng cần được quản lý xác nhận.
 
-MySQL Docker được ánh xạ ra `localhost:3307`; các `.env` service chạy trực tiếp trên máy dùng cổng này để đọc cùng database, còn service bên trong Docker dùng hostname `mysql:3306`. Không chạy đồng thời bản local và Docker cùng cổng HTTP. Khởi động lại Order/Inventory sau khi build; cấu hình cùng RabbitMQ host và virtual host. Không tự phát lại đơn cũ khi chưa đối soát.
+Order và Inventory dùng các schema riêng trên cụm TiDB Cloud khai báo trong `backend/.env`. Khi chạy trực tiếp trên Windows, dùng `Start-CloudService.ps1` để nạp cấu hình TiDB. Khởi động lại Order và Inventory sau khi build, đồng thời cấu hình hai dịch vụ dùng cùng RabbitMQ và virtual host. Đối soát trước khi phát lại đơn cũ.
 
 Trước khi xác định đúng Docker, database MySQL riêng trên `localhost:3306` đã được thêm 8 nguyên liệu, 14 dòng công thức và 4 điều chỉnh cho catalog khác gồm 7 biến thể. Đây là database riêng, không ảnh hưởng tồn kho Docker. Các script `inventory-ingredients-sample.sql`, `inventory-recipe-sample.sql` và `inventory-option-sample.sql` chỉ dành cho catalog đó.
