@@ -21,6 +21,8 @@ import {
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
 import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
+import { useQuery } from "@tanstack/react-query";
+import { storeApi } from "@/shared/api";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
@@ -32,6 +34,7 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
   end?: boolean;
   badge?: number;
+  badgeLabel?: string;
 }
 
 const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
@@ -87,7 +90,7 @@ function NavItems({
 }) {
   return (
     <>
-      {items.map(({ to, label, icon: Icon, end, badge }) => (
+      {items.map(({ to, label, icon: Icon, end, badge, badgeLabel }) => (
         <NavLink
           key={to}
           to={to}
@@ -106,7 +109,7 @@ function NavItems({
           {label}
           {badge ? (
             <span
-              aria-label={`${badge} đơn đang hoạt động`}
+              aria-label={badgeLabel ?? `${badge} đơn đang hoạt động`}
               className="ml-auto rounded-full bg-accent-500 px-2 py-0.5 text-caption font-semibold text-white"
             >
               {badge}
@@ -126,11 +129,25 @@ export function StaffShellLayout() {
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const activeOrders = useActiveOrderCount(roleName === "Staff");
+  const staffWorkload = useQuery({
+    queryKey: ["sidebar", "staff-workload", user?.id],
+    enabled: roleName === "Staff" && !!user,
+    queryFn: async () => {
+      const [schedules, leaveRequests] = await Promise.all([
+        storeApi.getMySchedules({ from: "1900-01-01", to: "9999-12-31" }),
+        storeApi.getMyLeaveRequests(),
+      ]);
+      return schedules.filter((schedule) => schedule.status === "Scheduled" && schedule.confirmationStatus === "PENDING").length
+        + leaveRequests.filter((request) => request.status === "Pending").length;
+    },
+    refetchInterval: 60_000,
+  });
 
   if (!user || !roleName || roleName === "Customer") return null;
   const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
   const items = navByRole[roleName].map((i) =>
-    i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
+    i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data }
+      : i.to === "/staff/leave" && staffWorkload.data ? { ...i, badge: staffWorkload.data, badgeLabel: `${staffWorkload.data} lịch chưa xác nhận hoặc yêu cầu nghỉ đang chờ` } : i,
   );
 
   const logoutButton = (
