@@ -9,7 +9,7 @@ import { isApiError, paymentApi } from '@/shared/api';
 import { formatVnd } from '@/shared/lib';
 import { staffWorkRoleFromRaw } from '@/shared/lib/staff-role';
 import type { OrderDetail } from '@/shared/types';
-import { Badge, Button, Modal, Skeleton } from '@/shared/ui';
+import { Badge, Button, Modal, Skeleton, type BadgeTone } from '@/shared/ui';
 import { newKey } from '@/features/online-order/payment';
 import { useCurrentCashierShift } from '@/features/cashier/hooks/useCashier';
 import { InvoicePanel } from '@/features/cashier/components/InvoicePanel';
@@ -19,6 +19,11 @@ import { useChangeOrderStatus, useOrder } from '../hooks/useOrders';
 import { advanceLabel, cancelTarget, nextAdvanceStatus, STATUS_LABEL, timeLabel, whereLabel } from '../status';
 
 const PAYMENT_LABEL = { Unpaid: 'Chưa thanh toán', Paid: 'Đã thanh toán', Partially_Refunded: 'Hoàn tiền một phần', Refunded: 'Đã hoàn tiền' } as const;
+const STATUS_TONE: Record<OrderDetail['status'], BadgeTone> = {
+  Pending_Payment: 'warning', Pending: 'info', Confirmed: 'info', Preparing: 'warning',
+  Ready: 'success', Shipping: 'info', Served: 'success', Completed: 'success',
+  Cancelled: 'error', Rejected: 'error',
+};
 
 export default function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>();
@@ -189,12 +194,12 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
         </div>
 
         <aside aria-label="Đơn hàng" className="rounded-lg border border-gray-200 bg-white p-5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="min-w-0">
+            <div className="min-w-0">
               <h2 className="text-h3">Đơn #{order.orderCode}</h2>
               <p className="text-body text-gray-600">{whereLabel(order)}</p>
             </div>
-            <Badge tone="warning">{STATUS_LABEL[order.status]}</Badge>
+            <div className="mt-2"><Badge tone={STATUS_TONE[order.status]} className="whitespace-nowrap">{STATUS_LABEL[order.status]}</Badge></div>
           </div>
 
           <OrderDeliveryInfo info={deliveryInfoFromOrder(order)} title="Giao tới" className="mt-4" />
