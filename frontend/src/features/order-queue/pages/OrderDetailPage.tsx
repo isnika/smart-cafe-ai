@@ -195,11 +195,12 @@ function OrderDetailView({ order, refetchOrder }: { order: OrderDetail; refetchO
 
         <aside aria-label="Đơn hàng" className="rounded-lg border border-gray-200 bg-white p-5">
           <div className="min-w-0">
-            <div className="min-w-0">
-              <h2 className="text-h3">Đơn #{order.orderCode}</h2>
-              <p className="text-body text-gray-600">{whereLabel(order)}</p>
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="shrink-0 text-h3">Đơn</h2>
+              <Badge tone={STATUS_TONE[order.status]} className="shrink-0 whitespace-nowrap">{STATUS_LABEL[order.status]}</Badge>
             </div>
-            <div className="mt-2"><Badge tone={STATUS_TONE[order.status]} className="whitespace-nowrap">{STATUS_LABEL[order.status]}</Badge></div>
+            <p className="break-all text-h3">#{order.orderCode}</p>
+            <p className="text-body text-gray-600">{whereLabel(order)}</p>
           </div>
 
           <OrderDeliveryInfo info={deliveryInfoFromOrder(order)} title="Giao tới" className="mt-4" />
