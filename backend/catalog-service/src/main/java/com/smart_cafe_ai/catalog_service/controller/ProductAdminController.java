@@ -25,6 +25,7 @@ public class ProductAdminController {
     private final ProductAdminService service;
 
     @GetMapping("/admin/products")
+    @StaffReadable
     public ApiResponse<List<ProductAdminResponse>> list(@RequestParam(required = false) String q,
             @RequestParam(name = "category_id", required = false) Integer categoryId,
             @RequestParam(required = false) MenuStatus status,
@@ -34,6 +35,7 @@ public class ProductAdminController {
     }
 
     @GetMapping("/admin/products/{id}")
+    @StaffReadable
     public ApiResponse<ProductAdminResponse.Detail> detail(@PathVariable @Positive Integer id) {
         return service.detail(id);
     }

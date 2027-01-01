@@ -26,7 +26,7 @@ public class IngredientController {
     private final IngredientService ingredientService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF','MANAGER','ADMIN')")
     public ResponseEntity<ApiResponse<List<IngredientResponse>>> getIngredients(
             @RequestParam(required = false) String q,
             @RequestParam(name = "is_active", required = false) Boolean isActive,

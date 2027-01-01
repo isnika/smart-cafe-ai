@@ -16,6 +16,7 @@ import {
   CalendarDays,
   Tags,
   FileText,
+  ChefHat,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
@@ -39,6 +40,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/staff/queue", label: "Hàng đợi đơn", icon: ClipboardList },
     { to: "/staff/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
+    { to: "/staff/recipes", label: "Công thức món", icon: ChefHat },
     { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
     { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
   ],
@@ -48,6 +50,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/manager/invoices", label: "Hóa đơn VAT", icon: FileText },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/manager/recipes", label: "Công thức món", icon: ChefHat },
     { to: "/manager/forecast", label: "Dự báo AI", icon: Sparkles },
     { to: "/manager/leave-requests", label: "Duyệt nghỉ phép", icon: CalendarDays },
     { to: "/manager/schedules", label: "Ca làm việc", icon: CalendarDays },
@@ -63,6 +66,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin/categories", label: "Danh mục", icon: Tags },
     { to: "/admin/menus", label: "Thực đơn chi nhánh", icon: ClipboardList },
     { to: "/admin/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/admin/recipes", label: "Công thức món", icon: ChefHat },
     { to: "/admin/users", label: "Tài khoản & Quyền", icon: Users },
     { to: "/admin/schedules", label: "Ca làm việc", icon: CalendarDays },
   ],

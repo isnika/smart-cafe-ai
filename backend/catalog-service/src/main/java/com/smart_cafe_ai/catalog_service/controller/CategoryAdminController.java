@@ -22,6 +22,7 @@ public class CategoryAdminController {
     private final CategoryAdminService service;
 
     @GetMapping("/admin/categories")
+    @StaffReadable
     public ApiResponse<List<CategoryAdminResponse>> list(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) MenuStatus status,

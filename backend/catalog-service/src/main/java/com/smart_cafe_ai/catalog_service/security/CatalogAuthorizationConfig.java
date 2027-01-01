@@ -21,6 +21,9 @@ public class CatalogAuthorizationConfig implements WebMvcConfigurer {
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if(handler instanceof HandlerMethod method && (method.hasMethodAnnotation(InternalOnly.class) ||
                         method.getBeanType().isAnnotationPresent(InternalOnly.class))) internal.require(request.getHeader("X-Service-Key"));
+                if (handler instanceof HandlerMethod method && method.hasMethodAnnotation(StaffReadable.class)
+                        && "GET".equalsIgnoreCase(request.getMethod())
+                        && access.isStaff(request.getHeader("Authorization"))) return true;
                 if (handler instanceof HandlerMethod method &&
                         (method.hasMethodAnnotation(ManagerOnly.class) ||
                          method.getBeanType().isAnnotationPresent(ManagerOnly.class))) {
