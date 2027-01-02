@@ -63,15 +63,15 @@ export default function NotificationsPage() {
         {list.data.items.map((notification) => {
           const orderId = notification.data?.orderId ?? notification.data?.order_id;
           const validId = (typeof orderId === 'number' || typeof orderId === 'string') && /^[1-9]\d*$/.test(String(orderId));
-          return <li key={notification.id} className={`rounded-lg border bg-white p-4 shadow-card ${notification.isRead ? 'border-gray-200' : 'border-primary-200'}`}>
+          return <li key={notification.id} className={`rounded-lg border p-4 shadow-card ${notification.isRead ? 'border-gray-200 bg-white' : 'border-primary-200 bg-primary-50/60'}`}>
             <div className="flex items-start gap-3">
-              <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${notification.isRead ? 'bg-gray-100 text-gray-500' : 'bg-primary-50 text-primary-600'}`}><Bell className="size-5" aria-hidden /></span>
-              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-body font-semibold text-gray-900">{notification.title}</h3>{!notification.isRead && <span className="rounded-full bg-primary-50 px-2 py-0.5 text-caption text-primary-700">Mới</span>}</div>
+              <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${notification.isRead ? 'bg-gray-100 text-gray-500' : 'bg-primary-100 text-primary-700'}`}><Bell className="size-5" aria-hidden /></span>
+              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-body font-semibold text-gray-900">{notification.title}</h3><span aria-label={notification.isRead ? 'Đã đọc' : 'Chưa đọc'} className={`size-2 shrink-0 rounded-full ${notification.isRead ? 'bg-gray-300' : 'bg-primary-600'}`} /></div>
                 <p className="mt-1 break-words text-body text-gray-600">{message(notification)}</p>
                 <NotificationTime createdAt={notification.createdAt} />
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-body font-semibold text-primary-700">
+                <div className="mt-3 flex min-h-6 flex-wrap gap-x-4 gap-y-2 text-body font-semibold text-primary-700">
                   {validId && <Link to={to.order(String(orderId))} onClick={() => { if (!notification.isRead && !busy) read.mutate(notification.id); }} className="hover:underline">Xem đơn hàng</Link>}
-                  {!notification.isRead && <button type="button" disabled={busy} onClick={() => read.mutate(notification.id)} className="hover:underline disabled:opacity-50">Đánh dấu đã đọc</button>}
+                  <button type="button" disabled={notification.isRead || busy} onClick={() => read.mutate(notification.id)} className={`hover:underline disabled:cursor-default ${notification.isRead ? 'invisible' : 'disabled:opacity-50'}`} aria-hidden={notification.isRead} tabIndex={notification.isRead ? -1 : undefined}>Đánh dấu đã đọc</button>
                 </div>
               </div>
             </div>

@@ -44,5 +44,17 @@ public class CatalogAccess {
         }
         return claims.getSubject();
     }
+
+    public boolean isStaff(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) return false;
+        try {
+            Claims claims = Jwts.parser().verifyWith(key).build()
+                    .parseSignedClaims(authorization.substring(7)).getPayload();
+            Object role = claims.get("role");
+            return "ROLE_STAFF".equalsIgnoreCase(role == null ? "" : role.toString());
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
+    }
 }
 

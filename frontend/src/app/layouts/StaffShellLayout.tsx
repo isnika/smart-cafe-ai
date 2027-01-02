@@ -16,10 +16,13 @@ import {
   CalendarDays,
   Tags,
   FileText,
+  ChefHat,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useAuthStore } from "@/features/auth/store";
 import { useActiveOrderCount } from "@/features/order-queue/hooks/useOrders";
+import { useQuery } from "@tanstack/react-query";
+import { storeApi } from "@/shared/api";
 import type { RoleName } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
@@ -31,6 +34,7 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
   end?: boolean;
   badge?: number;
+  badgeLabel?: string;
 }
 
 const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
@@ -39,6 +43,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/staff/queue", label: "Hàng đợi đơn", icon: ClipboardList },
     { to: "/staff/invoices", label: "Quản lý hóa đơn VAT", icon: FileText },
     { to: "/staff/tables", label: "Bàn & phiên", icon: LayoutGrid },
+    { to: "/staff/recipes", label: "Công thức món", icon: ChefHat },
     { to: "/staff/checkin", label: "Check-in QR", icon: ScanLine },
     { to: "/staff/leave", label: "Lịch & nghỉ phép", icon: CalendarDays },
   ],
@@ -48,6 +53,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/manager/invoices", label: "Hóa đơn VAT", icon: FileText },
     { to: "/manager/inventory", label: "Kho", icon: Package },
     { to: "/manager/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/manager/recipes", label: "Công thức món", icon: ChefHat },
     { to: "/manager/forecast", label: "Dự báo AI", icon: Sparkles },
     { to: "/manager/leave-requests", label: "Duyệt nghỉ phép", icon: CalendarDays },
     { to: "/manager/schedules", label: "Ca làm việc", icon: CalendarDays },
@@ -63,6 +69,7 @@ const navByRole: Record<Exclude<RoleName, "Customer">, NavItem[]> = {
     { to: "/admin/categories", label: "Danh mục", icon: Tags },
     { to: "/admin/menus", label: "Thực đơn chi nhánh", icon: ClipboardList },
     { to: "/admin/ingredients", label: "Nguyên liệu", icon: Boxes },
+    { to: "/admin/recipes", label: "Công thức món", icon: ChefHat },
     { to: "/admin/users", label: "Tài khoản & Quyền", icon: Users },
     { to: "/admin/schedules", label: "Ca làm việc", icon: CalendarDays },
   ],
@@ -83,7 +90,7 @@ function NavItems({
 }) {
   return (
     <>
-      {items.map(({ to, label, icon: Icon, end, badge }) => (
+      {items.map(({ to, label, icon: Icon, end, badge, badgeLabel }) => (
         <NavLink
           key={to}
           to={to}
@@ -102,7 +109,7 @@ function NavItems({
           {label}
           {badge ? (
             <span
-              aria-label={`${badge} đơn đang hoạt động`}
+              aria-label={badgeLabel ?? `${badge} đơn đang hoạt động`}
               className="ml-auto rounded-full bg-accent-500 px-2 py-0.5 text-caption font-semibold text-white"
             >
               {badge}
@@ -122,11 +129,25 @@ export function StaffShellLayout() {
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const activeOrders = useActiveOrderCount(roleName === "Staff");
+  const staffWorkload = useQuery({
+    queryKey: ["sidebar", "staff-workload", user?.id],
+    enabled: roleName === "Staff" && !!user,
+    queryFn: async () => {
+      const [schedules, leaveRequests] = await Promise.all([
+        storeApi.getMySchedules({ from: "1900-01-01", to: "9999-12-31" }),
+        storeApi.getMyLeaveRequests(),
+      ]);
+      return schedules.filter((schedule) => schedule.status === "Scheduled" && schedule.confirmationStatus === "PENDING").length
+        + leaveRequests.filter((request) => request.status === "Pending").length;
+    },
+    refetchInterval: 60_000,
+  });
 
   if (!user || !roleName || roleName === "Customer") return null;
   const accountRoleLabel = accountRoleLabelFromRaw(roleNameRaw) ?? roleLabel[roleName];
   const items = navByRole[roleName].map((i) =>
-    i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data } : i,
+    i.to === "/staff/queue" && activeOrders.data ? { ...i, badge: activeOrders.data }
+      : i.to === "/staff/leave" && staffWorkload.data ? { ...i, badge: staffWorkload.data, badgeLabel: `${staffWorkload.data} lịch chưa xác nhận hoặc yêu cầu nghỉ đang chờ` } : i,
   );
 
   const logoutButton = (

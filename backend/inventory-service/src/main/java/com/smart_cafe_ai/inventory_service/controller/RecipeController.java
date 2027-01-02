@@ -24,7 +24,7 @@ public class RecipeController {
     private final RecipeService recipeService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF','MANAGER','ADMIN')")
     public ResponseEntity<ApiResponse<List<RecipeSummaryResponse>>> getRecipes(
             @RequestParam(name = "branch_id", required = false) Integer branchId,
             @RequestParam(name = "variant_id", required = false) Integer variantId,
@@ -44,7 +44,7 @@ public class RecipeController {
     }
 
     @GetMapping("/variants/{variantId}")
-    @PreAuthorize("hasAnyRole('MANAGER','ADMIN')")
+    @PreAuthorize("hasAnyRole('STAFF','MANAGER','ADMIN')")
     public ResponseEntity<ApiResponse<RecipeResponse>> getRecipe(
             @PathVariable Integer variantId,
             @RequestParam(name = "branch_id", required = false) Integer branchId) {

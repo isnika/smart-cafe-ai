@@ -36,6 +36,7 @@ export const PATHS = {
   staffLeave: "/staff/leave",
   staffSchedule: "/staff/schedule",
   staffTables: "/staff/tables", // Bàn & phiên bàn (Staff)
+  staffRecipes: "/staff/recipes",
 
   // Manager
   manager: "/manager",
@@ -43,6 +44,7 @@ export const PATHS = {
   managerInvoices: "/manager/invoices",
   managerReviews: "/manager/reviews",
   managerInventory: "/manager/inventory",
+  managerRecipes: "/manager/recipes",
   managerIngredients: "/manager/ingredients",
   managerForecast: "/manager/forecast",
   managerLeave: "/manager/leave-requests",
@@ -61,6 +63,7 @@ export const PATHS = {
   adminCategories: "/admin/categories",
   adminMenus: "/admin/menus",
   adminIngredients: "/admin/ingredients",
+  adminRecipes: "/admin/recipes",
   adminSchedules: "/admin/schedules",
 } as const;
 
@@ -92,9 +95,9 @@ export function homeAfterLogin(roleName: RoleName, requestedPath?: string | null
   if (!requestedPath) return roleHome[roleName];
   const allowed: Record<RoleName, readonly string[]> = {
     Customer: [PATHS.home, PATHS.menu, PATHS.cart, PATHS.checkout, PATHS.orders, PATHS.profile, PATHS.notifications],
-    Staff: [PATHS.staff, PATHS.staffQueue, PATHS.staffInvoices, PATHS.staffCheckin, PATHS.staffTables, '/staff/orders/'],
-    Manager: [PATHS.manager, PATHS.managerOrders, PATHS.managerInvoices, PATHS.managerInventory, PATHS.managerIngredients, PATHS.managerForecast, PATHS.managerSchedules],
-    Admin: [PATHS.admin, PATHS.adminRevenue, PATHS.adminOrders, PATHS.adminInvoices, PATHS.adminBranches, PATHS.adminTables, PATHS.adminUsers, PATHS.adminProducts, PATHS.adminCategories, PATHS.adminMenus, PATHS.adminIngredients, PATHS.adminSchedules],
+    Staff: [PATHS.staff, PATHS.staffQueue, PATHS.staffInvoices, PATHS.staffCheckin, PATHS.staffTables, PATHS.staffRecipes, '/staff/orders/'],
+    Manager: [PATHS.manager, PATHS.managerOrders, PATHS.managerInvoices, PATHS.managerInventory, PATHS.managerRecipes, PATHS.managerIngredients, PATHS.managerForecast, PATHS.managerSchedules],
+    Admin: [PATHS.admin, PATHS.adminRevenue, PATHS.adminOrders, PATHS.adminInvoices, PATHS.adminBranches, PATHS.adminTables, PATHS.adminUsers, PATHS.adminProducts, PATHS.adminCategories, PATHS.adminMenus, PATHS.adminIngredients, PATHS.adminRecipes, PATHS.adminSchedules],
   };
   const canOpen = allowed[roleName].some((path) =>
     path.endsWith('/') ? requestedPath.startsWith(path) : requestedPath === path || requestedPath.startsWith(`${path}/`),

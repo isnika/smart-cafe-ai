@@ -149,7 +149,7 @@ export default function RegisterPage() {
           label="Số điện thoại"
           type="tel"
           inputMode="tel"
-          placeholder="0901234567"
+          placeholder="VD: 0901234567 hoặc +84901234567"
           leftIcon={<Phone />}
           autoComplete="tel"
           {...bind("phone")}

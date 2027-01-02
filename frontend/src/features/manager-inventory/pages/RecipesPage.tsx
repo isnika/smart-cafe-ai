@@ -42,7 +42,7 @@ const keys = {
 const displayError = (e: unknown) =>
   isApiError(e) ? e.message : e instanceof Error ? e.message : "Đã có lỗi xảy ra.";
 
-export default function RecipesPage() {
+export default function RecipesPage({ readOnly = false }: { readOnly?: boolean }) {
   const [q, setQ] = useState("");
   const [categoryId, setCategoryId] = useState<number | undefined>(undefined);
   const [page, setPage] = useState(1);
@@ -88,11 +88,11 @@ export default function RecipesPage() {
           <div className="flex items-center gap-2">
             <ChefHat className="size-6 text-amber-600" />
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-              Quản lý công thức món
+              {readOnly ? "Công thức món" : "Quản lý công thức món"}
             </h1>
           </div>
           <p className="mt-1 text-sm text-gray-500">
-            Cấu hình nguyên liệu & định lượng cho từng món. Hệ thống sẽ tự động trừ kho nguyên liệu khi bắt đầu pha chế.
+            {readOnly ? "Xem nguyên liệu và định lượng cần dùng cho từng món." : "Cấu hình nguyên liệu & định lượng cho từng món. Hệ thống sẽ tự động trừ kho nguyên liệu khi bắt đầu pha chế."}
           </p>
         </div>
       </div>
@@ -214,17 +214,17 @@ export default function RecipesPage() {
                       <td className="px-5 py-4">
                         <span className="inline-flex items-center gap-1.5 text-xs text-gray-600">
                           <BookOpen className="size-3.5 text-amber-600" />
-                          Bấm để xem/cấu hình định lượng
+                          {readOnly ? "Bấm để xem định lượng" : "Bấm để xem/cấu hình định lượng"}
                         </span>
                       </td>
                       <td className="px-5 py-4 text-right">
                         <Button
                           variant="outline"
                           size="sm"
-                          leftIcon={<Pencil className="size-3.5" />}
+                          leftIcon={readOnly ? <BookOpen className="size-3.5" /> : <Pencil className="size-3.5" />}
                           onClick={() => setSelectedProduct(prod)}
                         >
-                          Công thức
+                          {readOnly ? "Xem" : "Công thức"}
                         </Button>
                       </td>
                     </tr>
@@ -267,6 +267,7 @@ export default function RecipesPage() {
       {selectedProduct && (
         <RecipeDetailModal
           product={selectedProduct}
+          readOnly={readOnly}
           onClose={() => setSelectedProduct(null)}
           onSuccess={() => {
             void summariesQuery.refetch();
@@ -279,11 +280,12 @@ export default function RecipesPage() {
 
 interface RecipeDetailModalProps {
   product: AdminProduct;
+  readOnly?: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalProps) {
+function RecipeDetailModal({ product, onClose, onSuccess, readOnly = false }: RecipeDetailModalProps) {
   const qc = useQueryClient();
 
   // Load product detail to get variants
@@ -518,7 +520,7 @@ function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalPro
                     <th className="px-3.5 py-2.5 font-semibold w-32">Định lượng / ly</th>
                     <th className="px-3.5 py-2.5 font-semibold">Đơn vị</th>
                     <th className="px-3.5 py-2.5 font-semibold text-right">Chi phí ước tính</th>
-                    <th className="px-3.5 py-2.5 font-semibold text-center w-12">Xóa</th>
+                    {!readOnly && <th className="px-3.5 py-2.5 font-semibold text-center w-12">Xóa</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -528,16 +530,7 @@ function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalPro
                         {it.ingredientName ?? `Nguyên liệu #${it.ingredientId}`}
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0.001"
-                          value={it.quantityRequired || ""}
-                          onChange={(e) =>
-                            handleQuantityChange(it.ingredientId, e.target.value)
-                          }
-                          className="h-8 text-right font-medium"
-                        />
+                        {readOnly ? <span className="font-medium">{it.quantityRequired}</span> : <Input type="number" step="0.01" min="0.001" value={it.quantityRequired || ""} onChange={(e) => handleQuantityChange(it.ingredientId, e.target.value)} className="h-8 text-right font-medium" />}
                       </td>
                       <td className="px-3.5 py-2.5 text-gray-500 font-mono text-xs">
                         {it.unit}
@@ -545,7 +538,7 @@ function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalPro
                       <td className="px-3.5 py-2.5 text-right font-medium text-gray-700">
                         {formatVnd((it.averageCost ?? 0) * (it.quantityRequired ?? 0))}
                       </td>
-                      <td className="px-3.5 py-2.5 text-center">
+                      {!readOnly && <td className="px-3.5 py-2.5 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(it.ingredientId)}
@@ -554,7 +547,7 @@ function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalPro
                         >
                           <Trash2 className="size-4" />
                         </button>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
@@ -564,7 +557,7 @@ function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalPro
         </div>
 
         {/* Add ingredient row */}
-        <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3.5">
+        {!readOnly && <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3.5">
           <label className="text-xs font-semibold text-amber-900 block mb-2">
             Thêm nguyên liệu vào món này:
           </label>
@@ -608,21 +601,17 @@ function RecipeDetailModal({ product, onClose, onSuccess }: RecipeDetailModalPro
               Thêm
             </Button>
           </div>
-        </div>
-
-        {/* Modal Actions */}
+        </div>}{/* Modal Actions */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
           <Button variant="outline" onClick={onClose}>
             Đóng
           </Button>
-          <Button
-            variant="primary"
-            loading={saveMutation.isPending}
+          {!readOnly && <Button variant="primary" loading={saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
             disabled={!selectedVariantId || items.length === 0}
           >
             Lưu công thức ({selectedVariant?.variantName})
-          </Button>
+          </Button>}
         </div>
       </div>
     </Modal>
