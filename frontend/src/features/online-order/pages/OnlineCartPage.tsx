@@ -5,6 +5,7 @@ import { PageHeader } from '@/features/dine-in/components/PageHeader';
 import { StickyActionBar } from '@/features/dine-in/components/StickyActionBar';
 import { formatVnd } from '@/shared/lib';
 import { Button } from '@/shared/ui';
+import { LoyaltyRewardBox } from '../components/LoyaltyRewardBox';
 import { PriceSummary } from '../components/PriceSummary';
 import { VoucherBox } from '../components/VoucherBox';
 import { useOnlinePricing } from '../hooks/usePricing';
@@ -106,12 +107,32 @@ export default function OnlineCartPage() {
             </button>
           </section>
 
-          <section aria-labelledby="order-summary">
-            <h2 id="order-summary" className="mb-2 text-body-lg font-semibold">
+          <section aria-labelledby="order-summary" className="space-y-4">
+            <h2 id="order-summary" className="text-body-lg font-semibold">
               Tóm tắt đơn hàng
             </h2>
             <PriceSummary totals={totals} showDeliveryFee={fulfillmentType === 'Delivery'} />
-            <VoucherBox appliedCode={pricing.appliedCode} message={pricing.voucherMessage} />
+            <LoyaltyRewardBox
+              signedIn={pricing.loyalty.signedIn}
+              currentStamps={pricing.loyalty.currentStamps}
+              isLoading={pricing.loyalty.isLoading}
+              isError={pricing.loyalty.isError}
+              onRetry={pricing.loyalty.refetch}
+              canRedeem={pricing.loyalty.canRedeem}
+              redeemReward={pricing.loyalty.redeemReward}
+              rewardLineKey={pricing.loyalty.rewardLineKey}
+              rewardPreview={pricing.loyalty.rewardPreview}
+              lines={lines}
+            />
+            <VoucherBox
+              appliedCode={pricing.appliedCode}
+              message={pricing.voucherMessage}
+              discountAmount={pricing.voucherDiscount}
+              checking={pricing.voucherChecking}
+              availableVouchers={pricing.availableVouchers}
+              orderAmount={pricing.voucherOrderAmount}
+              onRetry={pricing.refetchVoucher}
+            />
             {(pricing.branchBlock ?? pricing.cartError) && (
               <p role="alert" className="mt-2 text-caption text-error-strong">
                 {pricing.branchBlock ?? pricing.cartError}

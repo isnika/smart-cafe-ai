@@ -7,6 +7,7 @@ import { buildLineKey } from '@/features/dine-in/cart';
 import { placeDineInOrder } from '@/features/dine-in/submit';
 import { db } from '@/mocks/db';
 import { handlers } from '@/mocks/handlers';
+import { ensureMockLoyaltyCard } from '@/mocks/handlers/voucher';
 import { url } from '@/mocks/utils';
 import { engagementApi, identityApi } from '@/shared/api';
 import { latte, loginAs, resetWorld, startTableSession } from '@/test/helpers';
@@ -35,7 +36,7 @@ beforeEach(() => {
   );
   resetWorld();
   resetOnlineSubmitState();
-  useOnlineCartStore.setState({ fulfillmentType: null, branchId: null, lines: [], voucherCode: null, delivery: null });
+  useOnlineCartStore.setState({ fulfillmentType: null, branchId: null, lines: [], voucherCode: null, redeemReward: false, rewardLineKey: null, delivery: null });
   requests.length = 0;
 });
 
@@ -210,6 +211,97 @@ describe('giỏ hàng → checkout: tiền nhất quán', () => {
     seedCart('Delivery');
     const { router } = renderApp('/checkout');
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+  });
+
+  it('đủ 10 tem: bật đổi thưởng miễn giá gốc 1 ly và chọn nhanh mã khuyến mãi khả dụng từ Cart → Checkout → Success', async () => {
+    customer();
+    ensureMockLoyaltyCard('u-customer').currentStamps = 10;
+    seedCart('Pickup', 2); // 2 × (35k base + 10k topping) = 90k
+    const { router } = renderApp('/cart');
+
+    const rewardSwitch = await screen.findByRole('switch', { name: /Đổi 10 tem/ });
+    expect(rewardSwitch.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(rewardSwitch);
+    expect(rewardSwitch.getAttribute('aria-checked')).toBe('true');
+
+    const cartSummary = screen.getByText('Tóm tắt đơn hàng').closest('section')!;
+    await waitFor(() => expect(within(cartSummary).getByText('Đổi thưởng (10 tem)').parentElement!.textContent).toContain('-35.000đ'));
+    expect(within(cartSummary).getByText('Tổng cộng').parentElement!.textContent).toContain('55.000đ');
+
+    // Chọn nhanh voucher GIAM10 từ danh sách mã khả dụng -> áp trên 55.000đ (giảm 5.500đ -> tổng 49.500đ)
+    const useVoucherBtn = await screen.findByRole('button', { name: 'Dùng mã' });
+    fireEvent.click(useVoucherBtn);
+    await waitFor(() => expect(within(cartSummary).getByText('Khuyến mãi').parentElement!.textContent).toContain('-5.500đ'));
+    expect(within(cartSummary).getByText('Tổng cộng').parentElement!.textContent).toContain('49.500đ');
+
+    const proceed = screen.getByRole('button', { name: 'Tiến hành đặt hàng' });
+    await waitFor(() => expect((proceed as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(proceed);
+    await screen.findByRole('heading', { name: 'Xác nhận đơn hàng' });
+    expect(router.state.location.pathname).toBe('/checkout');
+    await waitFor(() => expect(screen.getAllByText('49.500đ').length).toBeGreaterThanOrEqual(2));
+
+    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt tại quầy/ }));
+    await placeOrder();
+    expect(await screen.findByText('Đặt hàng thành công!')).toBeTruthy();
+    expect(db.orders).toHaveLength(1);
+    expect(db.orders[0]).toMatchObject({
+      subTotal: 90_000,
+      itemDiscountAmount: 35_000,
+      voucherCode: 'GIAM10',
+      voucherDiscountAmount: 5_500,
+      finalAmount: 49_500,
+    });
+    expect(ensureMockLoyaltyCard('u-customer').currentStamps).toBe(0);
+    expect(screen.getByText('Đổi thưởng (10 tem)')).toBeTruthy();
+  });
+
+  it('đủ 10 tem với đơn Pickup 1 ly không topping (0đ): đặt được ngay không qua cổng thanh toán', async () => {
+    customer();
+    ensureMockLoyaltyCard('u-customer').currentStamps = 10;
+    const plainDrink = { ...latte, options: [{ optionId: 101, optionName: '100% đường', extraPrice: 0, quantity: 1 }] };
+    useOnlineCartStore.setState({
+      branchId: 1,
+      fulfillmentType: 'Pickup',
+      lines: [{ ...plainDrink, key: buildLineKey(plainDrink), quantity: 1 }],
+      redeemReward: true,
+    });
+    const { router } = renderApp('/checkout');
+
+    expect(await screen.findByText(/Đơn hàng 0đ đã được miễn phí thanh toán/i)).toBeTruthy();
+    await placeOrder();
+    expect(await screen.findByText('Đặt hàng thành công!')).toBeTruthy();
+    expect(router.state.location.pathname).toMatch(/^\/payment\/\d+\/success$/);
+    expect(db.orders[0]).toMatchObject({ finalAmount: 0, paymentStatus: 'Paid', itemDiscountAmount: 35_000 });
+    expect(requests.filter((r) => /\/payments?(\/|$)/.test(r))).toEqual([]);
+  });
+
+  it('chọn món đổi thưởng cụ thể khi giỏ có nhiều món và hiển thị lỗi khi validate voucher lỗi mạng/server', async () => {
+    customer();
+    ensureMockLoyaltyCard('u-customer').currentStamps = 10;
+    const cheap = { ...latte, productId: 1, variantId: 12, variantName: 'M', unitPrice: 35_000, options: [{ optionId: 101, optionName: '100% đường', extraPrice: 0, quantity: 1 }] };
+    const expensive = { ...latte, productId: 1, variantId: 13, variantName: 'L', unitPrice: 45_000, options: [{ optionId: 101, optionName: '100% đường', extraPrice: 0, quantity: 1 }] };
+    useOnlineCartStore.setState({
+      branchId: 1,
+      fulfillmentType: 'Pickup',
+      lines: [
+        { ...cheap, key: buildLineKey(cheap), quantity: 1 },
+        { ...expensive, key: buildLineKey(expensive), quantity: 1 },
+      ],
+    });
+    renderApp('/cart');
+    fireEvent.click(await screen.findByRole('switch', { name: /Đổi 10 tem/ }));
+    const select = await screen.findByRole('combobox', { name: 'Chọn món đổi thưởng' });
+    fireEvent.change(select, { target: { value: buildLineKey(expensive) } });
+
+    const cartSummary = screen.getByText('Tóm tắt đơn hàng').closest('section')!;
+    await waitFor(() => expect(within(cartSummary).getByText('Đổi thưởng (10 tem)').parentElement!.textContent).toContain('-45.000đ'));
+
+    // Kiểm tra lỗi HTTP từ validateVoucher không bị nuốt âm thầm
+    server.use(http.post(url('/vouchers/validate'), () => HttpResponse.json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Dịch vụ ưu đãi đang bận' } }, { status: 503 })));
+    fireEvent.change(screen.getByPlaceholderText('Nhập mã giảm giá'), { target: { value: 'FAIL503' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 });
 

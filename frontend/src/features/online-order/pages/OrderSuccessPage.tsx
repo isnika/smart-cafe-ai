@@ -58,12 +58,19 @@ export default function OrderSuccessPage() {
               <span>
                 {i.quantity}x {i.productName}
                 {i.variantName !== 'Standard' ? ` (${i.variantName})` : ''}
+                {i.isRewardItem ? ' · Quà tặng' : ''}
               </span>
               <span className="shrink-0">{formatVnd(i.lineTotal)}</span>
             </li>
           ))}
         </ul>
         <dl className="space-y-1.5 pt-3 text-body">
+          {order.itemDiscountAmount > 0 && (
+            <div className="flex justify-between text-gray-600">
+              <dt>Đổi thưởng (10 tem)</dt>
+              <dd className="text-success-strong">-{formatVnd(order.itemDiscountAmount)}</dd>
+            </div>
+          )}
           {order.voucherDiscountAmount > 0 && (
             <div className="flex justify-between text-gray-600">
               <dt>Khuyến mãi{order.voucherCode ? ` (${order.voucherCode})` : ''}</dt>
@@ -76,11 +83,18 @@ export default function OrderSuccessPage() {
               <dd>{formatVnd(order.deliveryFee)}</dd>
             </div>
           )}
-          {method && (
+          {order.finalAmount === 0 ? (
             <div className="flex justify-between text-gray-600">
               <dt>Phương thức thanh toán</dt>
-              <dd className="text-right">{paymentLabel(method, order.fulfillmentType === 'Pickup' ? 'Pickup' : 'Delivery')}</dd>
+              <dd className="text-right text-success-strong">Miễn phí (đã thanh toán)</dd>
             </div>
+          ) : (
+            method && (
+              <div className="flex justify-between text-gray-600">
+                <dt>Phương thức thanh toán</dt>
+                <dd className="text-right">{paymentLabel(method, order.fulfillmentType === 'Pickup' ? 'Pickup' : 'Delivery')}</dd>
+              </div>
+            )
           )}
           <div className="flex justify-between text-body-lg font-semibold text-gray-900">
             <dt>Tổng thanh toán</dt>

@@ -3,7 +3,7 @@ import type { OrderDetail, OrderStatus } from '@/shared/types';
 import { MOCK_BRANCH } from './branch';
 import { buildItem } from './order';
 import { accountFromRequest, type MockAccount } from './identity';
-import { evaluateVoucher } from './voucher';
+import { ensureMockLoyaltyCard, evaluateVoucher } from './voucher';
 import { itemView, OutOfStock, parseLine, touch, withStock, type LineBody } from './dine-in-v1';
 import { db, findVariant, isSellable, nowNaive, type MockAddress, type MockOnlineCart } from '../db';
 import { DELIVERY_FEE } from '../fixtures';
@@ -219,6 +219,7 @@ export const onlineV1Handlers = [
     if (!key) fail(400, 'VALIDATION_ERROR', 'Thiếu header Idempotency-Key');
     const body = await readJson<{
       cart_id?: number; fulfillment_type?: string; branch_id?: number; note?: string; voucher_code?: string;
+      redeem_reward?: boolean; reward_item_index?: number;
       payment_method?: string;
       delivery_name?: string; delivery_phone?: string; delivery_address?: string; delivery_latitude?: number; delivery_longitude?: number;
     }>(request);
@@ -255,23 +256,84 @@ export const onlineV1Handlers = [
 
     // Server tự snapshot và tính toàn bộ tiền: FE không gửi số tiền nào.
     const orderId = db.seq.order + 1;
-    const items = cart.items.map((it) =>
+    const rawItems = cart.items.map((it) =>
       buildItem({ variantId: it.variantId, quantity: it.quantity, options: it.options, ...(it.note ? { note: it.note } : {}) }, cart.branchId, orderId),
     );
+    let rewardIdx = -1;
+    if (body.redeem_reward) {
+      const card = ensureMockLoyaltyCard(u.id);
+      if (card.currentStamps < 10) fail(422, 'INSUFFICIENT_STAMPS', 'Bạn cần ít nhất 10 tem để đổi thưởng.');
+      if (body.reward_item_index !== undefined && body.reward_item_index !== null) {
+        if (!Number.isInteger(body.reward_item_index) || body.reward_item_index < 0 || body.reward_item_index >= rawItems.length) {
+          fail(400, 'VALIDATION_ERROR', 'reward_item_index không thuộc danh sách món của đơn.');
+        }
+        rewardIdx = body.reward_item_index;
+      } else {
+        for (let i = 0; i < rawItems.length; i++) {
+          if (rawItems[i]!.unitPrice > 0 && (rewardIdx < 0 || rawItems[i]!.unitPrice < rawItems[rewardIdx]!.unitPrice)) {
+            rewardIdx = i;
+          }
+        }
+      }
+      if (rewardIdx < 0 || rawItems[rewardIdx]!.unitPrice <= 0) {
+        fail(400, 'VALIDATION_ERROR', 'Món đổi thưởng phải có giá gốc lớn hơn 0.');
+      }
+    } else if (body.reward_item_index !== undefined && body.reward_item_index !== null) {
+      fail(400, 'VALIDATION_ERROR', 'reward_item_index chỉ dùng khi redeem_reward=true.');
+    }
+
+    const items = rawItems.flatMap((it, idx) => {
+      if (idx !== rewardIdx) return [it];
+      if (it.quantity <= 1) {
+        return [{
+          ...it,
+          isRewardItem: true,
+          discountAmount: it.unitPrice,
+          lineTotal: it.optionsUnitTotal,
+        }];
+      }
+      const paidQty = it.quantity - 1;
+      const paidLine = {
+        ...it,
+        quantity: paidQty,
+        lineTotal: paidQty * (it.unitPrice + it.optionsUnitTotal),
+      };
+      const freeId = ++db.seq.item;
+      const freeLine = {
+        ...it,
+        id: freeId,
+        quantity: 1,
+        isRewardItem: true,
+        discountAmount: it.unitPrice,
+        lineTotal: it.optionsUnitTotal,
+        options: it.options.map((o) => ({ ...o, id: ++db.seq.option, orderItemId: freeId })),
+      };
+      return [paidLine, freeLine];
+    });
+
     const subTotal = items.reduce((s, i) => s + i.quantity * (i.unitPrice + i.optionsUnitTotal), 0);
+    const itemDiscountAmount = items.reduce((s, i) => s + i.discountAmount, 0);
     let voucherDiscountAmount = 0;
     if (body.voucher_code) {
-      const v = evaluateVoucher(body.voucher_code, subTotal);
+      const v = evaluateVoucher(body.voucher_code, subTotal - itemDiscountAmount);
       if (!v.valid) fail(422, 'BUSINESS_RULE_VIOLATION', v.message ?? 'Mã giảm giá không hợp lệ');
       voucherDiscountAmount = v.discountAmount;
     }
+    if (body.redeem_reward) {
+      const card = ensureMockLoyaltyCard(u.id);
+      card.currentStamps -= 10;
+      card.totalRedeemedCups += 1;
+      card.availableRewards = Math.floor(Math.max(0, card.currentStamps) / 10);
+      card.updatedAt = nowNaive();
+    }
     const deliveryFee = fulfillment === 'Delivery' ? DELIVERY_FEE : 0;
-    const finalAmount = subTotal - voucherDiscountAmount + deliveryFee;
+    const finalAmount = subTotal - itemDiscountAmount - voucherDiscountAmount + deliveryFee;
 
-    // VNPay/Momo → Pending_Payment (có hạn); COD/Cash/không gợi ý → Pending, payment_status Unpaid.
+    // VNPay/Momo → Pending_Payment (có hạn); COD/Cash/0đ → Pending. Tổng = 0 được Paid ngay.
     const hint = body.payment_method ?? request.headers.get(H_MOCK_PAYMENT);
     const awaitingPayment = (hint === 'VNPay' || hint === 'Momo') && finalAmount > 0;
     const status: OrderStatus = awaitingPayment ? 'Pending_Payment' : 'Pending';
+    const paymentStatus = finalAmount === 0 ? 'Paid' : 'Unpaid';
     const now = nowNaive();
     db.seq.order = orderId;
     const order: OrderDetail = {
@@ -289,13 +351,13 @@ export const onlineV1Handlers = [
       deliveryAddress: fulfillment === 'Delivery' ? body.delivery_address!.trim() : null,
       deliveryLatitude: fulfillment === 'Delivery' ? (body.delivery_latitude ?? null) : null,
       deliveryLongitude: fulfillment === 'Delivery' ? (body.delivery_longitude ?? null) : null,
-      subTotal, itemDiscountAmount: 0,
+      subTotal, itemDiscountAmount,
       voucherCode: voucherDiscountAmount > 0 ? body.voucher_code!.toUpperCase() : null,
       voucherDiscountAmount, deliveryFee,
       vatAmount: Math.round((finalAmount * 8) / 108), // VAT 8% đã nằm trong giá
       finalAmount,
       status,
-      paymentStatus: 'Unpaid',
+      paymentStatus,
       expiresAt: awaitingPayment ? nowNaive(PENDING_PAYMENT_TTL_MS) : null,
       cancelReason: null, cancelledBy: null, cancelledAt: null, completedAt: null,
       note: body.note?.trim() || null,

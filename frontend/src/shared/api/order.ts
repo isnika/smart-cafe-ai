@@ -330,6 +330,10 @@ export interface CreateOnlineOrderInput {
   paymentMethod?: 'Cash' | 'COD' | 'VNPay' | 'Momo';
   /** Mã khuyến mãi gửi xuống Order Service để kiểm tra và áp dụng qua Engagement Service. */
   voucherCode?: string;
+  /** Đổi 10 tem tích luỹ lấy 1 ly miễn phí giá gốc (topping vẫn tính tiền). */
+  redeemReward?: boolean;
+  /** Chỉ số dòng giỏ hàng (0-based theo cart.items) được áp dụng đổi thưởng; bỏ qua sẽ chọn món giá gốc thấp nhất. */
+  rewardItemIndex?: number;
 }
 
 /** Header bổ sung khi chạy mock cũ; cả chế độ thật và mock đều gửi `payment_method` trong body. */

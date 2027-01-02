@@ -102,11 +102,11 @@ export function gatewayTarget(paymentUrl: string): PaymentNext {
  *    + Idempotency-Key. Số tiền lấy nguyên từ đơn server trả về (không tự tính); không gửi user_id/voucher/guest header.
  */
 export async function initiatePayment(
-  order: Pick<OrderDetail, 'id' | 'branchId' | 'finalAmount'>,
+  order: Pick<OrderDetail, 'id' | 'branchId' | 'finalAmount'> & Partial<Pick<OrderDetail, 'paymentStatus'>>,
   choice: PaymentChoice,
   opts: { idempotencyKey?: string } = {},
 ): Promise<PaymentNext> {
-  if (!needsGateway(choice)) return { kind: 'success' };
+  if (!needsGateway(choice) || order.finalAmount <= 0 || order.paymentStatus === 'Paid') return { kind: 'success' };
   const paymentMethod = toPaymentMethod(choice);
   const ownKey = opts.idempotencyKey; // retry: khoá do caller cấp, tách khỏi khoá của lần thanh toán đầu
   const result = await paymentApi.createPayment(

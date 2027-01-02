@@ -54,9 +54,11 @@ export default function OnlineCheckoutPage() {
   const delivery: DeliveryDetails = saved ?? { receiverName: user?.fullName ?? '', phone: user?.phone ?? '', addressLine: '' };
   const deliveryOk = Object.keys(validateDelivery(delivery)).length === 0;
   const isDelivery = fulfillmentType === 'Delivery';
+  const isZeroTotal = !pendingOrder && totals.total === 0;
 
   async function onConfirm() {
-    if (!method) return;
+    const effectiveMethod = method ?? (isZeroTotal ? 'cod' : null);
+    if (!effectiveMethod) return;
     if (isDelivery && !deliveryOk) {
       setAddressError(true);
       setEditing(true);
@@ -67,12 +69,16 @@ export default function OnlineCheckoutPage() {
     if (invoiceMsg) return;
 
     const result = await submit({
-      method,
+      method: effectiveMethod,
       ...(note.trim() ? { note } : {}),
       ...(pricing.appliedCode ? { voucherCode: pricing.appliedCode } : {}),
+      ...(pricing.loyalty.redeemReward ? { redeemReward: true, rewardLineKey: pricing.loyalty.rewardLineKey } : {}),
     });
     if (!result) return;
     const { order, next } = result;
+    void queryClient.invalidateQueries({ queryKey: ['engagement', 'loyalty'] });
+    void queryClient.invalidateQueries({ queryKey: ['engagement', 'loyalty-transactions'] });
+    void queryClient.invalidateQueries({ queryKey: ['engagement', 'vouchers-available'] });
     if (invoiceOn) {
       try {
         await paymentApi.requestInvoice({ orderId: order.id, buyerName: user?.fullName || delivery.receiverName, buyerAddress: isDelivery ? delivery.addressLine : undefined, buyerTaxCode: companyInfo.trim() || undefined, email: user?.email || undefined });
@@ -84,7 +90,7 @@ export default function OnlineCheckoutPage() {
     setDone(true);
     if (next.kind === 'external') browserRedirect.assign(next.url); // chế độ thật: sang cổng VNPay/Momo
     else if (next.kind === 'gateway') navigate(next.path, { replace: true }); // mock: PaymentGatewayPage hiện có
-    else navigate(to.paymentSuccess(String(order.id)), { replace: true, state: { paymentMethod: method } }); // COD
+    else navigate(to.paymentSuccess(String(order.id)), { replace: true, state: { paymentMethod: order.finalAmount === 0 ? null : effectiveMethod } }); // COD / 0đ
   }
 
   if (done) return null;
@@ -169,7 +175,11 @@ export default function OnlineCheckoutPage() {
               );
             })}
           </div>
-          {!method && <p className="mt-2 text-caption text-gray-600">Chọn một phương thức để đặt hàng.</p>}
+          {isZeroTotal ? (
+            <p className="mt-2 text-caption text-success-strong">Đơn hàng 0đ đã được miễn phí thanh toán, bạn có thể bấm đặt hàng ngay.</p>
+          ) : (
+            !method && <p className="mt-2 text-caption text-gray-600">Chọn một phương thức để đặt hàng.</p>
+          )}
         </fieldset>
 
         <section aria-labelledby="invoice-title" className="space-y-2">
@@ -253,7 +263,7 @@ export default function OnlineCheckoutPage() {
         <Button
           size="lg"
           loading={isSubmitting}
-          disabled={!method || (!pendingOrder && !pricing.ready)}
+          disabled={(!method && !isZeroTotal) || (!pendingOrder && !pricing.ready)}
           className="rounded-full bg-accent-500 !text-white hover:bg-accent-600 active:bg-accent-700"
           onClick={() => void onConfirm()}
         >

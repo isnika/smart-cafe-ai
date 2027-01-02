@@ -1152,6 +1152,7 @@ export interface LoyaltyCard {
   currentStamps: number; // có thể âm (stamp debt, tối thiểu -100)
   lifetimeStampsEarned: number;
   totalRedeemedCups: number;
+  availableRewards?: number;
   version: number;
   updatedAt: IsoDateTime;
 }

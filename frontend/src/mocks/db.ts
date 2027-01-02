@@ -1,6 +1,6 @@
 import type {
-  AIForecast, AIRecommendation, ChatMessage, ChatSession, Ingredient, Inventory, InventoryLog, Invoice, InvoiceItem, InvoiceRequestInput, MenuProduct, OrderDetail, Payment, PaymentOrderAllocation,
-  LeaveRequest, ProductVariant, Schedule, Shift, StaffProfile, Table, TableSession, Timekeeping,
+  AIForecast, AIRecommendation, ChatMessage, ChatSession, Ingredient, Inventory, InventoryLog, Invoice, InvoiceItem, InvoiceRequestInput, LoyaltyCard, MenuProduct, OrderDetail, Payment, PaymentOrderAllocation,
+  LeaveRequest, ProductVariant, Schedule, Shift, StaffProfile, Table, TableSession, Timekeeping, Voucher,
 } from '@/shared/types';
 import type {
   InvoiceProviderConfigItem,
@@ -100,6 +100,8 @@ export interface MockDb {
   carts: MockCart[];
   onlineCarts: MockOnlineCart[];
   addresses: MockAddress[];
+  loyaltyCards: Record<string, LoyaltyCard>;
+  vouchers: Voucher[];
   orders: OrderDetail[];
   payments: Payment[];
   cashierShifts: MockCashierShift[];
@@ -151,6 +153,27 @@ const createDb = (): MockDb => {
     carts: [],
     onlineCarts: [],
     addresses: [],
+    loyaltyCards: {},
+    vouchers: [
+      {
+        id: 1,
+        code: 'GIAM10',
+        name: 'Giảm 10% đơn từ 50.000đ',
+        discountType: 'Percent',
+        discountValue: 10,
+        maxDiscountAmount: 30_000,
+        minOrderAmount: 50_000,
+        branchId: null,
+        applicableFulfillment: 'All',
+        startsAt: '2025-01-01T00:00:00Z',
+        endsAt: '2029-12-31T23:59:59Z',
+        usageLimitTotal: 1000,
+        usageLimitPerUser: 5,
+        usedCount: 0,
+        status: 'Active',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    ],
     orders: [],
     payments: [],
     cashierShifts: [],

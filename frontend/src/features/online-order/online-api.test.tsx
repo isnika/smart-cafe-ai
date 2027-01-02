@@ -16,9 +16,11 @@ import { onlineBranchBlock } from './branch-policy';
 import { syncOnlineCart } from './cart-sync';
 import { VoucherBox } from './components/VoucherBox';
 import { describeOnlineError } from './errors';
-import { needsGateway, toPaymentMethod } from './payment';
+import { initiatePayment, needsGateway, toPaymentMethod } from './payment';
+import { calcTotals } from './pricing';
 import { useOnlineCartStore, type OnlineFulfillment } from './store';
 import { placeOnlineOrder } from './submit';
+import { ensureMockLoyaltyCard } from '@/mocks/handlers/voucher';
 import { ApiError } from '@/shared/api';
 import type { Address, Branch } from '@/shared/types';
 
@@ -418,6 +420,8 @@ describe('lỗi nghiệp vụ 409/422', () => {
   it('map theo mã, không dùng lỗi chung', () => {
     expect(describeOnlineError(err(422, 'OUT_OF_STOCK'), { itemName: 'Matcha' }).message).toContain('Matcha');
     expect(describeOnlineError(err(422, 'BUSINESS_RULE_VIOLATION', 'Chi nhánh đã đóng cửa')).message).toBe('Chi nhánh đã đóng cửa');
+    expect(describeOnlineError(err(422, 'INSUFFICIENT_STAMPS')).message).toMatch(/chưa đủ 10 tem/i);
+    expect(describeOnlineError(err(422, 'BUSINESS_RULE_VIOLATION', 'Engagement từ chối yêu cầu: VOUCHER_USER_LIMIT')).message).toMatch(/hết lượt/i);
     expect(describeOnlineError(err(409, 'INVALID_STATE_TRANSITION')).message).toMatch(/giỏ hàng đã được đặt/i);
     expect(describeOnlineError(err(409, 'IDEMPOTENCY_CONFLICT')).message).toMatch(/Giỏ hàng đã thay đổi/);
     expect(describeOnlineError(err(409, 'VERSION_CONFLICT')).message).toMatch(/cập nhật/);
@@ -478,5 +482,32 @@ describe('voucher (tích hợp Engagement)', () => {
     const withVoucherReal = await placeOnlineOrder({ method: 'cod', voucherCode: 'GIAM10' });
     expect((await bodyOf(orderPosts().at(-1)!)).voucher_code).toBe('GIAM10');
     expect(withVoucherReal).toMatchObject({ voucherCode: 'GIAM10', voucherDiscountAmount: 9_000, finalAmount: 81_000 });
+  });
+
+  it('đổi 10 tem (redeem_reward) + voucher: gửi redeem_reward, miễn giá gốc 1 ly, voucher áp trên phần còn lại', async () => {
+    customer();
+    ensureMockLoyaltyCard(CUSTOMER.id).currentStamps = 12;
+    seedCart('Pickup', 2); // 2 × (35k base + 10k topping) = 90k; đổi 10 tem giảm 35k -> còn 55k -> GIAM10 giảm 5.5k -> 49.5k
+
+    const order = await placeOnlineOrder({ method: 'cod', redeemReward: true, voucherCode: 'GIAM10' });
+    const body = await bodyOf(orderPosts().at(-1)!);
+    expect(body).toMatchObject({ redeem_reward: true, voucher_code: 'GIAM10' });
+    expect(order).toMatchObject({
+      subTotal: 90_000,
+      itemDiscountAmount: 35_000,
+      voucherCode: 'GIAM10',
+      voucherDiscountAmount: 5_500,
+      finalAmount: 49_500,
+    });
+    expect(order.items).toHaveLength(2);
+    expect(order.items.some((i) => i.isRewardItem && i.quantity === 1 && i.discountAmount === 35_000 && i.lineTotal === 10_000)).toBe(true);
+    expect(ensureMockLoyaltyCard(CUSTOMER.id).currentStamps).toBe(2);
+    expect(calcTotals({ subTotal: 90_000, itemDiscount: 35_000, voucherDiscount: 5_500, deliveryFee: 0 }).total).toBe(49_500);
+  });
+
+  it('đơn 0đ sau đổi thưởng: initiatePayment bỏ qua cổng thanh toán và trả success ngay', async () => {
+    const next = await initiatePayment({ id: 99, branchId: 1, finalAmount: 0, paymentStatus: 'Paid' }, 'card');
+    expect(next).toEqual({ kind: 'success' });
+    expect(seen.filter((r) => /payment/i.test(r.path))).toEqual([]);
   });
 });

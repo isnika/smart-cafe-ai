@@ -35,6 +35,10 @@ interface CartSnapshot {
   lines: DineInCartLine[];
   /** Mã đã được người dùng nhập; mức giảm thật luôn do server (validate) trả, không lưu ở đây. */
   voucherCode: string | null;
+  /** Bật đổi 10 tem tích luỹ lấy miễn phí giá gốc 1 ly cho đơn hiện tại. */
+  redeemReward: boolean;
+  /** Key của dòng món khách chọn để áp đổi 10 tem; null = chọn mặc định theo quy tắc server (giá gốc thấp nhất). */
+  rewardLineKey: string | null;
   delivery: DeliveryDetails | null;
 }
 
@@ -53,23 +57,32 @@ interface OnlineCartState extends CartSnapshot {
   removeLine: (key: string) => void;
   updateLine: (key: string, line: NewCartLine) => void;
   setVoucher: (code: string | null) => void;
+  setRedeemReward: (enabled: boolean) => void;
+  setRewardLineKey: (key: string | null) => void;
   setDelivery: (delivery: DeliveryDetails) => void;
-  /** Sau khi đặt đơn: bỏ món + mã giảm giá, giữ hình thức nhận và địa chỉ để lần sau khỏi nhập lại. */
+  /** Sau khi đặt đơn: bỏ món + ưu đãi, giữ hình thức nhận và địa chỉ để lần sau khỏi nhập lại. */
   clearOrder: () => void;
 }
 
 const clamp = (n: number) => Math.min(MAX_LINE_QUANTITY, n);
-const emptyCart = (): CartSnapshot => ({ ownerId: null, syncStatus: 'ready', fulfillmentType: null, branchId: null, lines: [], voucherCode: null, delivery: null });
+const emptyCart = (): CartSnapshot => ({
+  ownerId: null, syncStatus: 'ready', fulfillmentType: null, branchId: null, lines: [],
+  voucherCode: null, redeemReward: false, rewardLineKey: null, delivery: null,
+});
 const cartSnapshot = (state: CartSnapshot): CartSnapshot => ({
   ownerId: state.ownerId, syncStatus: state.syncStatus,
   fulfillmentType: state.fulfillmentType, branchId: state.branchId, lines: state.lines,
-  voucherCode: state.voucherCode, delivery: state.delivery,
+  voucherCode: state.voucherCode, redeemReward: state.redeemReward, rewardLineKey: state.rewardLineKey,
+  delivery: state.delivery,
 });
 const ownerKey = (id: string | null) => id === null ? 'guest' : `user:${id}`;
 
 const userCartKey = (id: string) => `smartcafe.user-cart.${id}`;
 
-function saveUserCart(ownerId: string | null, state: Pick<CartSnapshot, 'lines' | 'fulfillmentType' | 'branchId' | 'voucherCode' | 'delivery'>) {
+function saveUserCart(
+  ownerId: string | null,
+  state: Pick<CartSnapshot, 'lines' | 'fulfillmentType' | 'branchId' | 'voucherCode' | 'redeemReward' | 'rewardLineKey' | 'delivery'>,
+) {
   if (!ownerId) return;
   try {
     sessionStorage.setItem(userCartKey(ownerId), JSON.stringify({
@@ -77,6 +90,8 @@ function saveUserCart(ownerId: string | null, state: Pick<CartSnapshot, 'lines' 
       fulfillmentType: state.fulfillmentType,
       branchId: state.branchId,
       voucherCode: state.voucherCode,
+      redeemReward: state.redeemReward,
+      rewardLineKey: state.rewardLineKey,
       delivery: state.delivery,
     }));
   } catch { /* storage unavailable */ }
@@ -102,6 +117,8 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
   branchId: null,
   lines: [],
   voucherCode: null,
+  redeemReward: false,
+  rewardLineKey: null,
   delivery: null,
 
   bindOwner: (ownerId) => set((state) => {
@@ -117,7 +134,9 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
   setFulfillment: (fulfillmentType) => set({ fulfillmentType }),
   setBranch: (branchId) => set((state) => {
     if (branchId === state.branchId) return state;
-    if (branchId === null) return { branchId, lines: [], fulfillmentType: null, voucherCode: null, delivery: null };
+    if (branchId === null) {
+      return { branchId, lines: [], fulfillmentType: null, voucherCode: null, redeemReward: false, rewardLineKey: null, delivery: null };
+    }
     if (state.branchId === null) {
       return { branchId };
     }
@@ -142,26 +161,44 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
 
   // Giảm về 0 thì bỏ dòng.
   decrement: (key) =>
-    set((s) => ({
-      lines: s.lines.flatMap((l) => (l.key !== key ? [l] : l.quantity <= 1 ? [] : [{ ...l, quantity: l.quantity - 1 }])),
-    })),
+    set((s) => {
+      const lines = s.lines.flatMap((l) => (l.key !== key ? [l] : l.quantity <= 1 ? [] : [{ ...l, quantity: l.quantity - 1 }]));
+      const rewardStillExists = s.rewardLineKey ? lines.some((l) => l.key === s.rewardLineKey) : false;
+      return {
+        lines,
+        ...(lines.length === 0 ? { redeemReward: false, rewardLineKey: null } : !rewardStillExists ? { rewardLineKey: null } : {}),
+      };
+    }),
 
-  removeLine: (key) => set((s) => ({ lines: s.lines.filter((l) => l.key !== key) })),
+  removeLine: (key) =>
+    set((s) => {
+      const lines = s.lines.filter((l) => l.key !== key);
+      const rewardStillExists = s.rewardLineKey ? lines.some((l) => l.key === s.rewardLineKey) : false;
+      return {
+        lines,
+        ...(lines.length === 0 ? { redeemReward: false, rewardLineKey: null } : !rewardStillExists ? { rewardLineKey: null } : {}),
+      };
+    }),
 
   updateLine: (key, line) => set((s) => {
     const updated = { ...line, key: buildLineKey(line), quantity: s.lines.find((item) => item.key === key)?.quantity ?? 1 };
     const remaining = s.lines.filter((item) => item.key !== key && item.key !== updated.key);
     const collision = s.lines.find((item) => item.key === updated.key && item.key !== key);
-    return { lines: [...remaining, collision ? { ...updated, quantity: clamp(updated.quantity + collision.quantity) } : updated] };
+    return {
+      lines: [...remaining, collision ? { ...updated, quantity: clamp(updated.quantity + collision.quantity) } : updated],
+      ...(s.rewardLineKey === key ? { rewardLineKey: updated.key } : {}),
+    };
   }),
 
   setVoucher: (voucherCode) => set({ voucherCode }),
+  setRedeemReward: (redeemReward) => set((s) => ({ redeemReward, rewardLineKey: redeemReward ? s.rewardLineKey : null })),
+  setRewardLineKey: (rewardLineKey) => set({ rewardLineKey }),
   setDelivery: (delivery) => set({ delivery }),
   clearOrder: () => set((s) => {
     if (s.ownerId) {
       try { sessionStorage.removeItem(userCartKey(s.ownerId)); } catch { /* storage unavailable */ }
     }
-    return { lines: [], voucherCode: null };
+    return { lines: [], voucherCode: null, redeemReward: false, rewardLineKey: null };
   }),
 }), {
   // Không chuyển dữ liệu v1: định dạng cũ không ghi chủ sở hữu, có thể là giỏ tài khoản khác.
@@ -173,6 +210,8 @@ export const useOnlineCartStore = create<OnlineCartState>()(persist((set) => ({
     branchId: state.ownerId ? null : state.branchId,
     lines: state.ownerId ? [] : state.lines,
     voucherCode: state.ownerId ? null : state.voucherCode,
+    redeemReward: false,
+    rewardLineKey: null,
     delivery: state.ownerId ? null : state.delivery,
   }) as OnlineCartState,
 }));

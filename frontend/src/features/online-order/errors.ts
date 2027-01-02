@@ -1,4 +1,5 @@
 import { isApiError } from '@/shared/api';
+import { VOUCHER_REASON_MESSAGE } from '@/shared/api/engagement';
 import { describeApiError } from '@/features/dine-in/errors';
 import { SubmitOrderError } from '@/features/dine-in/submit';
 
@@ -46,8 +47,17 @@ export function describeOnlineError(err: unknown, ctx: { itemName?: string } = {
     if (status === 409 && code === 'INVALID_STATE_TRANSITION') {
       return { code, message: 'Giỏ hàng đã được đặt hoặc không còn hiệu lực. Vui lòng kiểm tra lại giỏ hàng.', retryable: false };
     }
-    if (status === 422 && code === 'BUSINESS_RULE_VIOLATION') {
-      return { code, message: err.message || 'Đơn hàng không đáp ứng quy định của quán (chi nhánh đóng cửa, ngoài phạm vi giao hàng…).', retryable: false };
+    if (status === 422 && code === 'INSUFFICIENT_STAMPS') {
+      return { code, message: 'Bạn chưa đủ 10 tem để đổi 1 ly miễn phí. Vui lòng kiểm tra lại thẻ tích tem.', retryable: false };
+    }
+    if (status === 422 && (code === 'BUSINESS_RULE_VIOLATION' || code === 'ENGAGEMENT_REJECTED')) {
+      const matchedReason = Object.keys(VOUCHER_REASON_MESSAGE).find((reason) => err.message?.includes(reason));
+      return {
+        code,
+        message: (matchedReason ? VOUCHER_REASON_MESSAGE[matchedReason] : err.message)
+          || 'Đơn hàng không đáp ứng quy định của quán (chi nhánh đóng cửa, ngoài phạm vi giao hàng…).',
+        retryable: false,
+      };
     }
   }
   const { code, message, retryable } = describeApiError(err, ctx);

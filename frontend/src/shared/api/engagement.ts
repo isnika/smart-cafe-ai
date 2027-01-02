@@ -1,4 +1,5 @@
 import type {
+  FulfillmentType,
   LoyaltyCard,
   LoyaltyTransaction,
   Notification,
@@ -7,6 +8,7 @@ import type {
   ProductReview,
   ReviewStatus,
   ValidateVoucherInput,
+  Voucher,
   VoucherValidation,
 } from '@/shared/types';
 import { http } from './http';
@@ -18,7 +20,7 @@ export const getLoyaltyTransactions = async (page = 1, size = 20): Promise<Page<
   return { items: data, total: meta?.total ?? data.length, page: meta?.page ?? page, pageSize: meta?.size ?? size };
 };
 
-const VOUCHER_REASON_MESSAGE: Record<string, string> = {
+export const VOUCHER_REASON_MESSAGE: Record<string, string> = {
   VOUCHER_NOT_FOUND: 'Mã giảm giá không tồn tại',
   VOUCHER_INACTIVE: 'Mã giảm giá hiện không còn hoạt động',
   VOUCHER_OUTSIDE_PERIOD: 'Mã giảm giá chưa đến hạn hoặc đã hết hạn',
@@ -30,7 +32,45 @@ const VOUCHER_REASON_MESSAGE: Record<string, string> = {
   VOUCHER_ZERO_DISCOUNT: 'Mã giảm giá không áp dụng được cho đơn hàng này',
 };
 
+const numOr = (value: unknown, fallback: number): number => {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+const optNum = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const normalizeVoucher = (raw: Voucher): Voucher => ({
+  ...raw,
+  discountValue: numOr(raw.discountValue, 0),
+  maxDiscountAmount: optNum(raw.maxDiscountAmount),
+  minOrderAmount: numOr(raw.minOrderAmount, 0),
+  usageLimitTotal: optNum(raw.usageLimitTotal),
+  usageLimitPerUser: numOr(raw.usageLimitPerUser, 1),
+  usedCount: numOr(raw.usedCount, 0),
+});
+
+export interface ListAvailableVouchersParams {
+  branchId?: number;
+  fulfillmentType?: FulfillmentType;
+  orderAmount?: number;
+}
+
 // Voucher (Gateway routes /api/v1/vouchers/** → Engagement Service)
+export const listAvailableVouchers = async (params: ListAvailableVouchersParams = {}): Promise<Voucher[]> => {
+  const list = await http.get<Voucher[]>('/vouchers/available', {
+    query: {
+      branch_id: params.branchId,
+      fulfillment_type: params.fulfillmentType,
+      order_amount: params.orderAmount !== undefined ? Math.max(0, Math.round(params.orderAmount)) : undefined,
+    },
+  });
+  return Array.isArray(list) ? list.map(normalizeVoucher) : [];
+};
+
 export const validateVoucher = async (input: ValidateVoucherInput): Promise<VoucherValidation> => {
   const res = await http.post<VoucherValidation>(
     '/vouchers/validate',
@@ -38,7 +78,7 @@ export const validateVoucher = async (input: ValidateVoucherInput): Promise<Vouc
       code: input.code,
       branchId: input.branchId,
       fulfillmentType: input.fulfillmentType,
-      orderAmount: Math.round(input.subTotal),
+      orderAmount: Math.max(0, Math.round(input.subTotal)),
     },
     { snake: true },
   );

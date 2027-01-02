@@ -26,7 +26,13 @@ export function useOnlineCheckout() {
   const [pendingOrder, setPendingOrder] = useState<OrderDetail | null>(null);
 
   const submit = useCallback(
-    async (args: { method: PaymentChoice; note?: string; voucherCode?: string }): Promise<CheckoutResult | null> => {
+    async (args: {
+      method: PaymentChoice;
+      note?: string;
+      voucherCode?: string;
+      redeemReward?: boolean;
+      rewardLineKey?: string | null;
+    }): Promise<CheckoutResult | null> => {
       if (busy.current) return null;
       busy.current = true;
       setSubmitting(true);
@@ -41,8 +47,10 @@ export function useOnlineCheckout() {
             method: args.method,
             ...(args.note ? { note: args.note } : {}),
             ...(args.voucherCode ? { voucherCode: args.voucherCode } : {}),
+            ...(args.redeemReward ? { redeemReward: true } : {}),
+            ...(args.redeemReward && args.rewardLineKey ? { rewardLineKey: args.rewardLineKey } : {}),
           }));
-        if (needsGateway(args.method)) {
+        if (needsGateway(args.method) && order.finalAmount > 0 && order.paymentStatus !== 'Paid') {
           created.current = order;
           setPendingOrder(order);
         }

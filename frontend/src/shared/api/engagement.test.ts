@@ -1,7 +1,7 @@
 import { http as mswHttp, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { getLoyaltySummary, getLoyaltyTransactions, listNotifications, markNotificationRead } from './engagement';
+import { getLoyaltySummary, getLoyaltyTransactions, listAvailableVouchers, listNotifications, markNotificationRead, validateVoucher } from './engagement';
 import { configureHttp } from './http';
 
 const server = setupServer();
@@ -76,5 +76,68 @@ describe('customer notifications API', () => {
       return HttpResponse.json({ success: true, data: { id: 7, is_read: true } });
     }));
     expect(await markNotificationRead(7)).toEqual({ id: 7, isRead: true });
+  });
+});
+
+describe('Voucher backend contract', () => {
+  it('fetches available vouchers with snake_case query params and normalizes decimal strings', async () => {
+    server.use(mswHttp.get(url('/vouchers/available'), ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      expect(Object.fromEntries(query)).toEqual({ branch_id: '1', fulfillment_type: 'Delivery' });
+      return HttpResponse.json({
+        success: true,
+        data: [{
+          id: 5,
+          code: 'CHAOBANMOI',
+          name: 'Giảm 20.000đ',
+          discount_type: 'Fixed',
+          discount_value: '20000',
+          max_discount_amount: '20000',
+          min_order_amount: '50000',
+          branch_id: null,
+          applicable_fulfillment: 'All',
+          starts_at: '2025-01-01T00:00:00Z',
+          ends_at: '2027-12-31T23:59:59Z',
+          usage_limit_total: 100,
+          usage_limit_per_user: 1,
+          used_count: 3,
+          status: 'Active',
+          created_at: '2025-01-01T00:00:00Z',
+        }],
+      });
+    }));
+
+    const list = await listAvailableVouchers({ branchId: 1, fulfillmentType: 'Delivery' });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      code: 'CHAOBANMOI',
+      discountValue: 20_000,
+      maxDiscountAmount: 20_000,
+      minOrderAmount: 50_000,
+      usageLimitPerUser: 1,
+    });
+  });
+
+  it('validates voucher with snake_case body and maps backend reason codes to Vietnamese messages', async () => {
+    server.use(mswHttp.post(url('/vouchers/validate'), async ({ request }) => {
+      expect(await request.json()).toEqual({
+        code: 'CHAOBANMOI',
+        branch_id: 1,
+        fulfillment_type: 'Delivery',
+        order_amount: 29_000,
+      });
+      return HttpResponse.json({
+        success: true,
+        data: { valid: false, discount_amount: '0', reason: 'VOUCHER_MIN_ORDER_AMOUNT', voucher: { id: 5, code: 'CHAOBANMOI', name: 'Giảm 20k' } },
+      });
+    }));
+
+    const result = await validateVoucher({ code: 'CHAOBANMOI', branchId: 1, fulfillmentType: 'Delivery', subTotal: 29_000 });
+    expect(result).toMatchObject({
+      valid: false,
+      discountAmount: 0,
+      reason: 'VOUCHER_MIN_ORDER_AMOUNT',
+      message: 'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã',
+    });
   });
 });

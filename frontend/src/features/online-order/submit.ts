@@ -10,11 +10,12 @@ import { syncOnlineCart } from './cart-sync';
 import { isMockMode, isVoucherEnabled, ONLINE_BRANCH_ID } from './config';
 import { normalizeDelivery, validateDelivery } from './delivery';
 import { toPaymentMethod, type PaymentChoice } from './payment';
+import { resolveRewardItemIndex } from './pricing';
 import { useOnlineCartStore, type DeliveryDetails, type OnlineFulfillment } from './store';
 
 /**
  * Body POST /orders của đơn Online:
- * {cart_id, order_source:'Online', fulfillment_type, branch_id, payment_method?, voucher_code?, delivery_*, note?}.
+ * {cart_id, order_source:'Online', fulfillment_type, branch_id, payment_method?, voucher_code?, redeem_reward?, reward_item_index?, delivery_*, note?}.
  * KHÔNG có user_id (server lấy từ JWT), giá/tổng tiền (server tính), address_id (địa chỉ gửi dạng một chuỗi + lat/lng).
  */
 export function buildOnlineOrderInput(args: {
@@ -25,6 +26,8 @@ export function buildOnlineOrderInput(args: {
   note?: string;
   paymentMethod?: 'Cash' | 'COD' | 'VNPay' | 'Momo';
   voucherCode?: string;
+  redeemReward?: boolean;
+  rewardItemIndex?: number;
 }): CreateOnlineOrderInput {
   const note = args.note?.trim();
   const common = {
@@ -33,6 +36,8 @@ export function buildOnlineOrderInput(args: {
     ...(note ? { note } : {}),
     ...(args.paymentMethod ? { paymentMethod: args.paymentMethod } : {}),
     ...(args.voucherCode && isVoucherEnabled() ? { voucherCode: args.voucherCode } : {}),
+    ...(args.redeemReward ? { redeemReward: true } : {}),
+    ...(args.redeemReward && typeof args.rewardItemIndex === 'number' ? { rewardItemIndex: args.rewardItemIndex } : {}),
   };
   if (args.fulfillmentType === 'Pickup') return { ...common, fulfillmentType: 'Pickup' };
   if (!args.delivery) throw new SubmitOrderError('MISSING_DELIVERY', 'Vui lòng nhập thông tin giao hàng.');
@@ -55,13 +60,13 @@ export function buildOnlineOrderInput(args: {
 //    (server có thể đã tạo đơn nhưng response bị mất). Retry dùng LẠI cart_id đã gửi — không đồng bộ lại giỏ,
 //    vì giỏ đã Converted sẽ bị mở giỏ mới và payload khác key cũ.
 // 3) Đặt thành công → bỏ key; lần đặt mới (kể cả cùng nội dung) sinh key mới. Nội dung đổi → key mới.
-let attempt: { signature: string; key: string; cartId: number | null; branchId: number | null } | null = null;
+let attempt: { signature: string; key: string; cartId: number | null; branchId: number | null; rewardItemIndex: number | undefined } | null = null;
 let inflight: { signature: string; promise: Promise<OrderDetail> } | null = null;
 
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `k-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function attemptFor(signature: string): NonNullable<typeof attempt> {
-  if (!attempt || attempt.signature !== signature) attempt = { signature, key: newKey(), cartId: null, branchId: null };
+  if (!attempt || attempt.signature !== signature) attempt = { signature, key: newKey(), cartId: null, branchId: null, rewardItemIndex: undefined };
   return attempt;
 }
 
@@ -77,7 +82,9 @@ export function resetOnlineSubmitState(): void {
  * KHÔNG gọi POST /payments (COD: Pending/Unpaid; VNPay/Momo: để Workload 2 xử lý) — chọn phương thức chỉ dùng để
  * nhận diện luồng và (mock) gợi ý Pending_Payment.
  */
-export function placeOnlineOrder(opts: { note?: string; voucherCode?: string; method?: PaymentChoice } = {}): Promise<OrderDetail> {
+export function placeOnlineOrder(
+  opts: { note?: string; voucherCode?: string; redeemReward?: boolean; rewardLineKey?: string | null; method?: PaymentChoice } = {},
+): Promise<OrderDetail> {
   if (useOnlineCartStore.getState().syncStatus !== 'ready') return Promise.reject(new SubmitOrderError('CART_SYNC_PENDING', 'Vui lòng đồng bộ giỏ hàng trước khi đặt hàng.'));
   const { fulfillmentType, branchId, lines, delivery } = useOnlineCartStore.getState();
   if (fulfillmentType === null) {
@@ -99,9 +106,11 @@ export function placeOnlineOrder(opts: { note?: string; voucherCode?: string; me
   }
 
   const voucherCode = isVoucherEnabled() ? opts.voucherCode : undefined;
+  const redeemReward = opts.redeemReward === true;
+  const rewardLineKey = redeemReward ? (opts.rewardLineKey ?? null) : null;
   const signature = JSON.stringify([
     user.id, branchId, fulfillmentType, toOrderLines(lines), fulfillmentType === 'Delivery' ? normalizedDelivery : null,
-    opts.note?.trim() ?? '', voucherCode ?? '', opts.method ?? '',
+    opts.note?.trim() ?? '', voucherCode ?? '', redeemReward, rewardLineKey ?? '', opts.method ?? '',
   ]);
   if (inflight?.signature === signature) return inflight.promise;
   const assertAccount = () => {
@@ -126,6 +135,7 @@ export function placeOnlineOrder(opts: { note?: string; voucherCode?: string; me
       assertAccount();
       current.cartId = cart.id;
       current.branchId = cart.branchId;
+      current.rewardItemIndex = redeemReward ? resolveRewardItemIndex(cart.items, rewardLineKey) : undefined;
     }
 
     const paymentMethod = opts.method ? toPaymentMethod(opts.method, fulfillmentType) : undefined;
@@ -137,6 +147,8 @@ export function placeOnlineOrder(opts: { note?: string; voucherCode?: string; me
       ...(opts.note ? { note: opts.note } : {}),
       ...(paymentMethod ? { paymentMethod } : {}),
       ...(voucherCode ? { voucherCode } : {}),
+      ...(redeemReward ? { redeemReward: true } : {}),
+      ...(redeemReward && current.rewardItemIndex !== undefined ? { rewardItemIndex: current.rewardItemIndex } : {}),
     });
     const order = await orderApi.createOnlineOrder(input, {
       idempotencyKey: current.key,
