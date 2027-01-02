@@ -614,6 +614,106 @@ INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, var
 (30, 27, 6, 10, 'Coffee Cot Dua', 'Size M', 1, 48000, 0, 0, NULL)
 ON DUPLICATE KEY UPDATE quantity=VALUES(quantity);
 
+-- ----------------------------------------------------------------------------
+-- 9. ĐƠN HÀNG DEMO (giả lập) 30/11/2026 - 02/01/2027, tất cả Completed
+--    Mỗi chi nhánh > 2.000.000đ/ngày. Giá lấy từ Product_Variants.
+-- ----------------------------------------------------------------------------
+SET @start_date = DATE '2026-11-30';
+SET @end_date   = DATE '2027-01-02';
+SET SESSION cte_max_recursion_depth = 2000;
+USE smart_cafe_order_db;
+
+-- 9.1 Doanh thu mục tiêu: theo thứ x chi nhánh x ngày lễ x dao động nhỏ
+DROP TEMPORARY TABLE IF EXISTS tmp_days;
+CREATE TEMPORARY TABLE tmp_days AS
+WITH RECURSIVE d(day) AS (
+  SELECT @start_date UNION ALL SELECT day + INTERVAL 1 DAY FROM d WHERE day < @end_date
+), b(branch_id, factor) AS (
+  SELECT 1, 1.15 UNION ALL SELECT 2, 1.08 UNION ALL SELECT 3, 1.00
+)
+SELECT d.day, b.branch_id,
+  -- thứ:        CN       T2       T3       T4       T5       T6       T7
+  ELT(DAYOFWEEK(d.day), 3800000, 2300000, 2400000, 2500000, 2600000, 3200000, 4300000)
+    * b.factor
+    * CASE WHEN d.day IN ('2026-12-24','2026-12-31') THEN 1.30
+           WHEN d.day IN ('2026-12-25','2027-01-01') THEN 1.20 ELSE 1 END
+    * (0.97 + (CRC32(MD5(CONCAT(d.day,'-',b.branch_id))) % 7) / 100) AS target
+FROM d CROSS JOIN b;
+
+-- 9.2 Bảng chọn món (món có công thức nguyên liệu được chọn nhiều hơn)
+DROP TEMPORARY TABLE IF EXISTS tmp_pick;
+CREATE TEMPORARY TABLE tmp_pick AS
+WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM s WHERE n < 6),
+v AS (
+  SELECT v.id AS variant_id, v.product_id, p.name AS product_name, v.variant_name, v.price,
+    CASE WHEN v.id IN (1,4,5,7,9,10) THEN 6 ELSE 1 END AS w
+  FROM smart_cafe_catalog_db.Product_Variants v
+  JOIN smart_cafe_catalog_db.Products p ON p.id = v.product_id
+)
+SELECT ROW_NUMBER() OVER (ORDER BY variant_id, n) - 1 AS slot,
+  variant_id, product_id, product_name, variant_name, price
+FROM v JOIN s ON s.n <= v.w;
+ALTER TABLE tmp_pick ADD PRIMARY KEY (slot);
+SET @slots = (SELECT COUNT(*) FROM tmp_pick);
+
+-- 9.3 Đơn ứng viên và món trong đơn (1-3 dòng, số lượng 1-2)
+DROP TEMPORARY TABLE IF EXISTS tmp_lines;
+CREATE TEMPORARY TABLE tmp_lines AS
+WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM s WHERE n < 150),
+o AS (
+  SELECT day, branch_id, n, CONCAT(day,'-',branch_id,'-',n) AS k FROM tmp_days JOIN s
+), l(line) AS (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3)
+SELECT o.day, o.branch_id, o.n, l.line,
+  CRC32(MD5(CONCAT('p',o.k,'-',l.line))) % @slots AS slot,
+  IF(CRC32(MD5(CONCAT('q',o.k,'-',l.line))) % 100 < 20, 2, 1) AS quantity
+FROM o JOIN l ON l.line <= 1 + (CRC32(MD5(CONCAT('c',o.k))) % 100 >= 50)
+                             + (CRC32(MD5(CONCAT('c',o.k))) % 100 >= 85);
+
+-- 9.4 Giữ vừa đủ số đơn để đạt mục tiêu trong ngày
+DROP TEMPORARY TABLE IF EXISTS tmp_orders;
+CREATE TEMPORARY TABLE tmp_orders AS
+WITH t AS (
+  SELECT l.day, l.branch_id, l.n, SUM(l.quantity * k.price) AS sub
+  FROM tmp_lines l JOIN tmp_pick k ON k.slot = l.slot
+  GROUP BY l.day, l.branch_id, l.n
+), c AS (
+  SELECT t.*, SUM(sub) OVER (PARTITION BY day, branch_id ORDER BY n) AS running FROM t
+)
+SELECT 1000 + ROW_NUMBER() OVER (ORDER BY c.day, c.branch_id, c.n) AS id,
+  c.day, c.branch_id, c.n, c.sub,
+  TIMESTAMP(c.day)
+    + INTERVAL ELT(1 + CRC32(MD5(CONCAT('h',c.day,c.branch_id,c.n))) % 20,
+        7,7,8,8,8,9,9,10,11,12,12,13,14,15,16,18,19,19,20,21) HOUR
+    + INTERVAL (CRC32(MD5(CONCAT('m',c.day,c.branch_id,c.n))) % 3600) SECOND AS created_at
+FROM c JOIN tmp_days d ON d.day = c.day AND d.branch_id = c.branch_id
+WHERE c.running - c.sub < d.target;
+
+-- 9.5 Ghi dữ liệu (chạy lại không bị trùng)
+START TRANSACTION;
+DELETE FROM Order_Items WHERE order_id BETWEEN 1001 AND 99999;
+DELETE FROM Orders WHERE id BETWEEN 1001 AND 99999;
+
+INSERT INTO Orders (id, order_code, user_id, created_by, branch_id, table_session_id, order_source, fulfillment_type,
+  delivery_name, delivery_phone, delivery_address, delivery_latitude, delivery_longitude,
+  sub_total, item_discount_amount, voucher_code, voucher_discount_amount, delivery_fee, vat_amount, final_amount,
+  status, payment_status, completed_at, created_at)
+SELECT id, CONCAT('ORD-', DATE_FORMAT(day,'%Y%m%d'), '-', id),
+  IF(id % 2 = 0, 'usr_cust_001', 'usr_cust_002'),
+  ELT(branch_id, 'usr_cashier_001', 'usr_manager_002', 'usr_admin_001'),
+  branch_id, NULL, 'POS', 'Pickup', NULL, NULL, NULL, NULL, NULL,
+  sub, 0, NULL, 0, 0, FLOOR(sub / 11), sub,
+  'Completed', 'Paid', created_at + INTERVAL 10 MINUTE, created_at
+FROM tmp_orders;
+
+INSERT INTO Order_Items (id, order_id, product_id, variant_id, product_name, variant_name,
+  quantity, unit_price, options_unit_total, discount_amount, note)
+SELECT 1000 + ROW_NUMBER() OVER (ORDER BY o.id, l.line), o.id,
+  k.product_id, k.variant_id, k.product_name, k.variant_name, l.quantity, k.price, 0, 0, NULL
+FROM tmp_orders o
+JOIN tmp_lines l ON l.day = o.day AND l.branch_id = o.branch_id AND l.n = o.n
+JOIN tmp_pick k ON k.slot = l.slot;
+COMMIT;
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================================

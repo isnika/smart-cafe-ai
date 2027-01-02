@@ -176,6 +176,33 @@ def test_menu_query_fetches_full_catalog_without_filtering_by_the_question(monke
     }
 
 
+def test_price_question_is_reduced_to_product_filter(monkeypatch):
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={"products": []}, request=request)
+
+    transport = httpx.MockTransport(handler)
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "src.app.chat.live_data.httpx.AsyncClient",
+        lambda *args, **kwargs: real_client(*args, transport=transport, **kwargs),
+    )
+
+    asyncio.run(
+        OperationalDataClient(_chat_settings()).search_catalog(
+            "c\u00e0 ph\u00ea gi\u00e1 bao nhi\u00eau", Intent.PRODUCT_PRICE, branch_id=1
+        )
+    )
+
+    assert dict(calls[0].url.params) == {
+        "q": "c\u00e0 ph\u00ea",
+        "intent": "product_price",
+        "branch_id": "1",
+    }
+
+
 def test_order_lookup_contract_forwards_user_auth_and_hides_not_found(monkeypatch):
     calls: list[httpx.Request] = []
 

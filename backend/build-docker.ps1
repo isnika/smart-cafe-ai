@@ -54,3 +54,34 @@ try {
 } finally {
     Pop-Location
 }
+
+
+Lệnh build/recreate: 
+ 
+  cd backend 
+ 
+  docker run --rm -v "${PWD}:/workspace" -w /workspace ` 
+    maven:3.9.9-eclipse-temurin-17 ` 
+    mvn -q -f intelligence-service/pom.xml -DskipTests package 
+ 
+  docker run --rm -v "${PWD}:/workspace" -w /workspace ` 
+    maven:3.9.9-eclipse-temurin-17 ` 
+    mvn -q -f order-service/pom.xml -DskipTests package 
+ 
+  docker compose -f docker-compose.yml -f docker-compose.local.yml ` 
+    build intelligence-service order-service 
+ 
+  docker compose -f docker-compose.yml -f docker-compose.local.yml ` 
+    up -d --no-deps intelligence-service order-service 
+ 
+  cd ai-service 
+ 
+  docker compose build ai-service 
+  docker compose up -d --no-deps ai-service 
+
+
+PS C:\Users\pc\OneDrive\Máy tính\srcNK\smart-cafe-ai> cd C:\cloudflared                                   
+PS C:\cloudflared>  .\cloudflared.exe tunnel --url http://localhost:5173
+
+
+ 

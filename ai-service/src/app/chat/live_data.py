@@ -179,6 +179,42 @@ def _max_product_price(product: LiveProduct) -> int | None:
     return max(prices) if prices else None
 
 
+def _catalog_query(query: str, intent: Intent) -> str:
+    """Turn a natural-language question into a product-name filter.
+
+    The catalog API treats ``q`` as a substring of the product name. Passing
+    the complete question (for example, ``cà phê giá bao nhiêu``) therefore
+    returns no products even though ``cà phê`` exists in the catalog.
+    """
+    if intent in {Intent.MENU_QUERY, Intent.PRODUCT_RECOMMENDATION}:
+        return ""
+
+    text = " ".join(query.strip().split())
+    if intent is Intent.PRODUCT_PRICE:
+        text = re.sub(
+            r"^(?:mức\s+giá|muc\s+gia|giá|gia)\s*(?:của|cua)?\s*",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
+        text = re.sub(
+            r"\s+(?:giá|gia)(?:\s+(?:hiện\s+tại|hien\s+tai))?\s+"
+            r"(?:bao\s+nhiêu|bao\s+nhieu)(?:\s+(?:tiền|tien))?"
+            r"(?:\s+(?:vậy|vay|thế|the))?\s*$",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
+        text = re.sub(
+            r"\s+(?:bao\s+nhiêu|bao\s+nhieu)(?:\s+(?:tiền|tien))?"
+            r"(?:\s+(?:vậy|vay|thế|the))?\s*$",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
+    return text.strip()
+
+
 def format_catalog_answer(
     intent: Intent,
     products: tuple[LiveProduct, ...],
@@ -330,10 +366,10 @@ class OperationalDataClient:
         # ``product_price``), while the internal enum is upper-case.
         params: dict[str, str | int] = {"intent": intent.value.lower()}
         # A menu/recommendation request asks for the whole current catalog;
-        # sending the natural-language sentence as q would turn it into a
-        # product-name filter and commonly return zero rows.
-        if intent not in {Intent.MENU_QUERY, Intent.PRODUCT_RECOMMENDATION} and query.strip():
-            params["q"] = query
+        # other intents use a normalized product-name filter.
+        catalog_query = _catalog_query(query, intent)
+        if catalog_query:
+            params["q"] = catalog_query
         if branch_id is not None:
             params["branch_id"] = branch_id
         try:
