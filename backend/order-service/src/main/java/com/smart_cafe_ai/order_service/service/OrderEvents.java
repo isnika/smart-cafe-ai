@@ -14,8 +14,13 @@ public class OrderEvents {
 
     private final OutboxRepository outbox;
     private final ObjectMapper json;
-    public Map<String,Object> snapshot(CafeOrder order){return json.convertValue(order,new TypeReference<LinkedHashMap<String,Object>>(){});}
+    public Map<String,Object> snapshot(CafeOrder order){
+        var map=json.convertValue(order,new TypeReference<LinkedHashMap<String,Object>>(){});
+        map.put("item_count", itemCount(order));
+        return map;
+    }
     public Map<String,Object> summary(CafeOrder order){var map=snapshot(order);map.remove("items");map.remove("status_history");return map;}
+    private int itemCount(CafeOrder order){return order.items==null?0:order.items.stream().mapToInt(i->Math.max(0,i.quantity)).sum();}
     public void emit(String type,CafeOrder order,String previous,String actor,String note){
         var e=new OutboxEvent();e.eventId=UUID.randomUUID().toString();e.aggregateId=order.id.toString();e.eventType=type;e.correlationId=org.slf4j.MDC.get("trace_id");
         var payload=snapshot(order);payload.remove("id");payload.remove("status_history");

@@ -202,7 +202,7 @@ export const orderReadV1Handlers = [
     const viewer = staffOf(request);
     const sp = new URL(request.url).searchParams;
     const requestedBranch = sp.has('branch_id') ? intParam(sp, 'branch_id', 1, 1) : viewer.branchId;
-    if (requestedBranch === null) fail(400, 'VALIDATION_ERROR', 'branch_id là bắt buộc');
+    if (requestedBranch === null && viewer.roleName !== 'Admin') fail(400, 'VALIDATION_ERROR', 'branch_id là bắt buộc');
     if (viewer.roleName !== 'Admin' && requestedBranch !== viewer.branchId) fail(403, 'FORBIDDEN', 'Không có quyền xem đơn của chi nhánh này');
     const status = enumParam(sp, 'status', ORDER_STATUS_VALUES);
     const page = intParam(sp, 'page', 1, 1);
@@ -210,7 +210,7 @@ export const orderReadV1Handlers = [
     const sort = sortParam(sp);
     const key = SORT_FIELDS[sort.field];
     const rows = db.orders
-      .filter((o) => o.branchId === requestedBranch)
+      .filter((o) => requestedBranch === null || o.branchId === requestedBranch)
       .filter((o) => status === undefined || o.status === status)
       .sort((a, b) => sort.dir * (key(a) - key(b)) || sort.dir * (a.id - b.id));
     const start = (page - 1) * size;

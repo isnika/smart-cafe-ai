@@ -204,6 +204,7 @@ describe('Luồng đầy đủ: Home → bàn → đặt món → xác nhận �
     loginAs('Staff');
     const staff = renderApp('/staff/queue');
     const column = await screen.findByRole('region', { name: 'Mới nhận' });
+    fireEvent.click(within(column).getByRole('button', { name: /Mới nhận/ }));
     expect(await within(column).findByText('#SC00001')).toBeTruthy();
     expect(within(column).getByText('Bàn 01')).toBeTruthy();
     expect(within(column).getByText('1 món')).toBeTruthy();

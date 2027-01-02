@@ -21,7 +21,7 @@ import {
   getOrder,
   listOrders,
 } from "@/shared/api/order";
-import { listAdminBranches } from "@/shared/api/admin";
+import { listAdminBranches, listAdminStaffProfiles, type AdminStaffProfile } from "@/shared/api/admin";
 import { listInventory } from "@/shared/api/inventory";
 import { isAttention, statusOfItem } from "@/features/manager-inventory/model";
 import { InvoicePanel } from "@/features/cashier/components/InvoicePanel";
@@ -105,10 +105,11 @@ const SOURCE_LABELS: Record<OrderSource, string> = {
 const displayError = (e: unknown) =>
   isApiError(e) ? e.message : e instanceof Error ? e.message : "Đã có lỗi xảy ra.";
 
-export default function OrderManagementPage() {
+export default function OrderManagementPage({ readOnly = false }: { readOnly?: boolean } = {}) {
   const roleName = useAuthStore((s) => s.roleName);
   const managerBranchId = useAuthBranchId();
   const isAdmin = roleName === "Admin";
+  const isReadOnly = readOnly || isAdmin;
 
   const [selectedBranch, setSelectedBranch] = useState<string>(
     isAdmin ? "all" : managerBranchId != null ? String(managerBranchId) : "all",
@@ -131,6 +132,22 @@ export default function OrderManagementPage() {
     queryKey: ["admin", "branches"],
     queryFn: ({ signal }) => listAdminBranches(signal),
   });
+
+  const staffProfilesQuery = useQuery({
+    queryKey: ["admin", "staff-profiles", "order-actors"],
+    queryFn: ({ signal }) => listAdminStaffProfiles(signal),
+    enabled: isReadOnly,
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const staffByUserId = useMemo(() => {
+    const map = new Map<string, AdminStaffProfile>();
+    for (const staff of staffProfilesQuery.data ?? []) {
+      map.set(staff.userId, staff);
+    }
+    return map;
+  }, [staffProfilesQuery.data]);
 
   const branchIdParam =
     selectedBranch === "all"
@@ -170,6 +187,7 @@ export default function OrderManagementPage() {
         },
         signal,
       ),
+    refetchInterval: 5_000,
   });
 
   const invalidate = () => {
@@ -238,7 +256,9 @@ export default function OrderManagementPage() {
             <ClipboardList className="size-6 text-primary-600" aria-hidden /> Quản lý đơn hàng
           </h1>
           <p className="mt-1 text-sm text-gray-600">
-            Theo dõi, xử lý, tìm kiếm và cập nhật trạng thái đơn hàng toàn hệ thống.
+            {isReadOnly
+              ? "Theo dõi, tìm kiếm và xem trạng thái đơn hàng toàn hệ thống (đồng bộ từ lần cập nhật mới nhất của nhân viên và pha chế)."
+              : "Theo dõi, xử lý, tìm kiếm và cập nhật trạng thái đơn hàng toàn hệ thống."}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -324,13 +344,16 @@ export default function OrderManagementPage() {
               className="h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-800"
             >
               <option value="all">Tất cả trạng thái đơn</option>
+              <option value="Pending_Payment">Chờ thanh toán</option>
               <option value="Pending">Chờ xác nhận</option>
               <option value="Confirmed">Đã xác nhận</option>
               <option value="Preparing">Đang pha chế</option>
               <option value="Ready">Sẵn sàng</option>
               <option value="Shipping">Đang giao</option>
+              <option value="Served">Đã phục vụ</option>
               <option value="Completed">Hoàn tất</option>
               <option value="Cancelled">Đã huỷ</option>
+              <option value="Rejected">Đã từ chối</option>
             </select>
           </div>
 
@@ -459,14 +482,23 @@ export default function OrderManagementPage() {
                         minute: "2-digit",
                       })} ${createdAt.toLocaleDateString("vi-VN")}`
                     : "—";
+                  const updatedAt = parseUtc(order.updatedAt);
+                  const updatedStr = updatedAt
+                    ? `${updatedAt.toLocaleTimeString("vi-VN", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })} ${updatedAt.toLocaleDateString("vi-VN")}`
+                    : null;
 
                   const branch = branchesQuery.data?.find((b) => b.id === order.branchId);
                   const branchName = branch?.name || `CN #${order.branchId}`;
 
                   const nextStatuses = getNextStatuses(order.fulfillmentType, order.status);
-                  const canAdvance = nextStatuses.some(
-                    (s) => s !== "Cancelled" && s !== "Rejected",
-                  );
+                  const canAdvance =
+                    !isReadOnly &&
+                    nextStatuses.some(
+                      (s) => s !== "Cancelled" && s !== "Rejected",
+                    );
 
                   return (
                     <tr key={order.id} className="hover:bg-gray-50/70">
@@ -510,6 +542,11 @@ export default function OrderManagementPage() {
                         <Badge tone={STATUS_TONES[order.status] ?? "neutral"}>
                           {STATUS_LABELS[order.status] ?? order.status}
                         </Badge>
+                        {isReadOnly && updatedStr && (
+                          <p className="mt-1 text-[11px] text-gray-400">
+                            Cập nhật: {updatedStr}
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
@@ -582,6 +619,8 @@ export default function OrderManagementPage() {
         {detailOrderId !== null && (
           <OrderDetailModalView
             orderId={detailOrderId}
+            readOnly={isReadOnly}
+            staffByUserId={staffByUserId}
             onClose={() => setDetailOrderId(null)}
             onUpdated={() => {
               invalidate();
@@ -645,18 +684,41 @@ function QuickAdvanceButton({
   );
 }
 
+function formatHistoryActor(
+  changedBy: string | null | undefined,
+  order: OrderDetail,
+  staffByUserId: Map<string, AdminStaffProfile>,
+): string {
+  if (!changedBy) return "Hệ thống";
+  const staff = staffByUserId.get(changedBy);
+  if (staff) {
+    const fullName = staff.userInfo?.fullName?.trim();
+    const jobTitle = staff.jobTitle?.trim();
+    if (fullName && jobTitle) return `${fullName} (${jobTitle})`;
+    if (fullName) return fullName;
+    if (jobTitle) return jobTitle;
+  }
+  if (order.userId && changedBy === order.userId) return "Khách hàng";
+  return changedBy;
+}
+
 function OrderDetailModalView({
   orderId,
+  readOnly = false,
+  staffByUserId,
   onClose,
   onUpdated,
 }: {
   orderId: number;
+  readOnly?: boolean;
+  staffByUserId: Map<string, AdminStaffProfile>;
   onClose: () => void;
   onUpdated: () => void;
 }) {
   const orderQuery = useQuery({
     queryKey: ["orders", "detail", orderId],
     queryFn: () => getOrder(orderId),
+    refetchInterval: 5_000,
   });
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
@@ -847,20 +909,32 @@ function OrderDetailModalView({
             Lịch sử cập nhật trạng thái
           </h4>
           <ol className="space-y-1.5 text-xs text-gray-600">
-            {order.statusHistory.map((h) => (
-              <li key={h.id} className="flex items-center justify-between">
-                <span>
-                  Chuyển sang <strong>{STATUS_LABELS[h.status] ?? h.status}</strong>
-                  {h.note ? ` (${h.note})` : ""}
-                </span>
-                <span className="text-gray-400">
-                  {parseUtc(h.createdAt)?.toLocaleTimeString("vi-VN", {
+            {order.statusHistory.map((h, idx) => {
+              const isLatest = idx === order.statusHistory.length - 1;
+              const actor = formatHistoryActor(h.changedBy, order, staffByUserId);
+              const ts = parseUtc(h.createdAt);
+              const tsText = ts
+                ? `${ts.toLocaleTimeString("vi-VN", {
                     hour: "2-digit",
                     minute: "2-digit",
-                  })}
-                </span>
-              </li>
-            ))}
+                  })} ${ts.toLocaleDateString("vi-VN")}`
+                : "";
+              return (
+                <li
+                  key={h.id}
+                  className={`flex items-center justify-between gap-2 rounded px-2 py-1 ${
+                    isLatest ? "bg-primary-50/60 text-gray-800" : ""
+                  }`}
+                >
+                  <span>
+                    Chuyển sang <strong>{STATUS_LABELS[h.status] ?? h.status}</strong>
+                    <span className="text-gray-500"> · {actor}</span>
+                    {h.note ? ` (${h.note})` : ""}
+                  </span>
+                  <span className="shrink-0 text-gray-400">{tsText}</span>
+                </li>
+              );
+            })}
           </ol>
         </div>
       )}
@@ -868,15 +942,21 @@ function OrderDetailModalView({
       {/* Nút hành động */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4">
         <div>
-          {canCancel && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-error hover:bg-error-soft"
-              onClick={() => setCancelModalOpen(true)}
-            >
-              Huỷ / Từ chối đơn
-            </Button>
+          {readOnly ? (
+            <p className="text-xs text-gray-500">
+              Chế độ chỉ xem — trạng thái đơn được đồng bộ từ nhân viên và pha chế.
+            </p>
+          ) : (
+            canCancel && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-error hover:bg-error-soft"
+                onClick={() => setCancelModalOpen(true)}
+              >
+                Huỷ / Từ chối đơn
+              </Button>
+            )
           )}
         </div>
 
@@ -890,73 +970,76 @@ function OrderDetailModalView({
                 leftIcon={<FileText className="size-4" aria-hidden />}
                 onClick={() => setShowInvoice(true)}
               >
-                Xem / Xuất hóa đơn điện tử
+                {readOnly ? "Xem hóa đơn điện tử" : "Xem / Xuất hóa đơn điện tử"}
               </Button>
             )}
           <Button variant="outline" size="sm" onClick={onClose}>
             Đóng
           </Button>
-          {advanceTargets.map((st) => (
-            <Button
-              key={st}
-              size="sm"
-              loading={statusMutation.isPending}
-              onClick={() =>
-                statusMutation.mutate({
-                  to: st,
-                  version: order.version,
-                })
-              }
-            >
-              Chuyển sang {STATUS_LABELS[st] ?? st}
-            </Button>
-          ))}
+          {!readOnly &&
+            advanceTargets.map((st) => (
+              <Button
+                key={st}
+                size="sm"
+                loading={statusMutation.isPending}
+                onClick={() =>
+                  statusMutation.mutate({
+                    to: st,
+                    version: order.version,
+                  })
+                }
+              >
+                Chuyển sang {STATUS_LABELS[st] ?? st}
+              </Button>
+            ))}
         </div>
       </div>
 
       {/* Modal nhập lý do huỷ */}
-      <Modal
-        open={cancelModalOpen}
-        onClose={() => setCancelModalOpen(false)}
-        title="Huỷ đơn hàng"
-        size="sm"
-      >
-        <div className="space-y-3">
-          <p className="text-sm text-gray-600">
-            Vui lòng nhập lý do huỷ hoặc từ chối đơn hàng #{order.orderCode}:
-          </p>
-          <Input
-            placeholder="Ví dụ: Khách yêu cầu huỷ, Hết nguyên liệu, Quá tải..."
-            value={cancelReason}
-            onChange={(e) => setCancelReason(e.target.value)}
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCancelModalOpen(false)}
-              disabled={statusMutation.isPending}
-            >
-              Quay lại
-            </Button>
-            <Button
-              size="sm"
-              className="bg-error hover:bg-error-strong"
-              loading={statusMutation.isPending}
-              disabled={!cancelReason.trim()}
-              onClick={() =>
-                statusMutation.mutate({
-                  to: cancelTarget,
-                  version: order.version,
-                  note: cancelReason.trim(),
-                })
-              }
-            >
-              Xác nhận huỷ
-            </Button>
+      {!readOnly && (
+        <Modal
+          open={cancelModalOpen}
+          onClose={() => setCancelModalOpen(false)}
+          title="Huỷ đơn hàng"
+          size="sm"
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">
+              Vui lòng nhập lý do huỷ hoặc từ chối đơn hàng #{order.orderCode}:
+            </p>
+            <Input
+              placeholder="Ví dụ: Khách yêu cầu huỷ, Hết nguyên liệu, Quá tải..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCancelModalOpen(false)}
+                disabled={statusMutation.isPending}
+              >
+                Quay lại
+              </Button>
+              <Button
+                size="sm"
+                className="bg-error hover:bg-error-strong"
+                loading={statusMutation.isPending}
+                disabled={!cancelReason.trim()}
+                onClick={() =>
+                  statusMutation.mutate({
+                    to: cancelTarget,
+                    version: order.version,
+                    note: cancelReason.trim(),
+                  })
+                }
+              >
+                Xác nhận huỷ
+              </Button>
+            </div>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
     </div>
   );
 }

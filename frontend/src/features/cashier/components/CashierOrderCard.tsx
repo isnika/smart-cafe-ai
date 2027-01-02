@@ -1,7 +1,7 @@
 import { formatVnd } from '@/shared/lib';
 import { cn } from '@/shared/lib/cn';
 import type { OrderDetail } from '@/shared/types';
-import { itemCount, minutesSince, timeLabel, whereLabel } from '@/features/order-queue/status';
+import { elapsedLabel, itemCount, timeLabel, whereLabel } from '@/features/order-queue/status';
 import { GROUP_LABEL, type CashierGroup } from '../model';
 
 const STYLE: Record<CashierGroup, { box: string; title: string }> = {
@@ -36,7 +36,7 @@ export function CashierOrderCard({
         <p className="font-semibold text-gray-900">{formatVnd(order.finalAmount)}</p>
       </div>
       <p className="mt-1 text-caption text-gray-600">
-        {timeLabel(order.createdAt)} · {minutesSince(order.createdAt, now)} phút trước · {itemCount(order)} món
+        {timeLabel(order.createdAt)} · {elapsedLabel(order.createdAt, now)} trước · {itemCount(order)} món
       </p>
       {summary && <p className="mt-1 truncate text-caption text-gray-500">{summary}</p>}
     </button>

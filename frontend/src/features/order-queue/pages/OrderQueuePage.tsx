@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Info, Search } from "lucide-react";
+import { ChevronDown, Info, Search } from "lucide-react";
 import { to } from "@/app/routes";
 import { isApiError } from "@/shared/api";
 import { formatVnd } from "@/shared/lib";
@@ -9,7 +9,7 @@ import { Button, Skeleton } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
 import { useAuthStore } from "@/features/auth/store";
 import { staffRoleLabel, staffWorkRoleFromRaw } from "@/shared/lib/staff-role";
-import { BARISTA_QUEUE_COLUMNS, WAITER_QUEUE_COLUMNS } from "../status";
+import { BARISTA_QUEUE_COLUMNS, WAITER_QUEUE_COLUMNS, type QueueStatus } from "../status";
 import { OrderCard } from "../components/OrderCard";
 import { useOrderQueue } from "../hooks/useOrders";
 import {
@@ -45,8 +45,10 @@ export default function OrderQueuePage() {
   const columns = isBarista ? BARISTA_QUEUE_COLUMNS : WAITER_QUEUE_COLUMNS;
   const queue = useOrderQueue(columns);
   const [view, setView] = useState<"kanban" | "list">("kanban");
+  const [activeStatus, setActiveStatus] = useState<QueueStatus | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
+  const openStatus = activeStatus && (columns as readonly QueueStatus[]).includes(activeStatus) ? activeStatus : null;
 
   // Mốc thời gian = lúc dữ liệu được tải về (tự làm mới theo polling) → render thuần, không gọi Date.now().
   const now = queue.dataUpdatedAt;
@@ -180,42 +182,84 @@ export default function OrderQueuePage() {
       )}
 
       {queue.isSuccess && view === "kanban" && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {columns.map((status) => {
-            const col = orders.filter((o) => o.status === status);
-            return (
-              <section
-                key={status}
-                aria-label={STATUS_LABEL[status]}
-                className="space-y-2"
-              >
-                <h2
-                  className={cn(
-                    "flex items-center justify-between rounded-md px-3 py-2 text-body font-semibold uppercase",
-                    COLUMN_STYLE[status].head,
-                  )}
+        <div className="space-y-4">
+          <div
+            className={cn(
+              "grid items-start gap-4",
+              columns.length <= 2 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-4",
+            )}
+          >
+            {columns.map((status) => {
+              const col = orders.filter((o) => o.status === status);
+              const isOpen = openStatus === status;
+              return (
+                <section
+                  key={status}
+                  aria-label={STATUS_LABEL[status]}
+                  className="space-y-2"
                 >
-                  <span>
-                    {STATUS_LABEL[status]} ({col.length})
-                  </span>
-                  <span
-                    className={cn(
-                      "size-2 rounded-full",
-                      COLUMN_STYLE[status].dot,
-                    )}
-                    aria-hidden
-                  />
-                </h2>
-                <ul className="space-y-2">
-                  {col.map((o) => (
-                    <li key={o.id}>
-                      <OrderCard order={o} now={now} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+                  <h2>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() =>
+                        setActiveStatus((curr) => (curr === status ? null : status))
+                      }
+                      className={cn(
+                        "flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-2.5 text-body font-semibold uppercase transition-all",
+                        COLUMN_STYLE[status].head,
+                        isOpen
+                          ? "shadow-sm ring-2 ring-primary-500 ring-offset-1"
+                          : "hover:brightness-95",
+                      )}
+                    >
+                      <span>
+                        {STATUS_LABEL[status]} ({col.length})
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "size-2 rounded-full",
+                            COLUMN_STYLE[status].dot,
+                          )}
+                          aria-hidden
+                        />
+                        <ChevronDown
+                          className={cn(
+                            "size-4 transition-transform",
+                            isOpen ? "rotate-180" : "",
+                          )}
+                          aria-hidden
+                        />
+                      </span>
+                    </button>
+                  </h2>
+                  {isOpen &&
+                    (col.length > 0 ? (
+                      <ul className="space-y-2">
+                        {col.map((o) => (
+                          <li key={o.id}>
+                            <OrderCard order={o} now={now} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="rounded-md border border-dashed border-gray-200 bg-white px-3 py-6 text-center text-caption text-gray-500">
+                        Chưa có đơn nào ở trạng thái này.
+                      </p>
+                    ))}
+                </section>
+              );
+            })}
+          </div>
+          {openStatus === null && (
+            <p
+              role="status"
+              className="rounded-lg border border-dashed border-gray-300 bg-white py-10 text-center text-body text-gray-500"
+            >
+              Nhấn vào một nhóm trạng thái ở trên để xem danh sách đơn hàng.
+            </p>
+          )}
         </div>
       )}
 

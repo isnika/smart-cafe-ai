@@ -62,11 +62,32 @@ export function whereLabel(order: Pick<OrderDetail, 'fulfillmentType' | 'tableNu
   return order.fulfillmentType === 'Dine_In' && order.tableNumber ? `Bàn ${order.tableNumber}` : FULFILLMENT_LABEL[order.fulfillmentType];
 }
 
-export const itemCount = (order: Pick<OrderDetail, 'items'>): number => order.items.reduce((n, i) => n + i.quantity, 0);
+export const itemCount = (order: Pick<OrderDetail, 'items' | 'itemCount'>): number => {
+  if (order.items.length > 0) return order.items.reduce((n, i) => n + i.quantity, 0);
+  return typeof order.itemCount === 'number' && Number.isFinite(order.itemCount) ? Math.max(0, order.itemCount) : 0;
+};
 
 export function minutesSince(createdAt: string, now = Date.now()): number {
   const d = parseUtc(createdAt);
   return d ? Math.max(0, Math.floor((now - d.getTime()) / 60_000)) : 0;
+}
+
+/** Hiển thị thời gian chờ: < 60 phút hiện phút, từ 60 phút chuyển sang giờ (và ngày nếu >= 24 giờ). */
+export function formatElapsedMinutes(totalMinutes: number): string {
+  const mins = Math.max(0, Math.floor(totalMinutes));
+  if (mins < 60) return `${mins} phút`;
+  const totalHours = Math.floor(mins / 60);
+  if (totalHours < 24) {
+    const remMins = mins % 60;
+    return remMins > 0 ? `${totalHours} giờ ${remMins} phút` : `${totalHours} giờ`;
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days} ngày ${remHours} giờ` : `${days} ngày`;
+}
+
+export function elapsedLabel(createdAt: string, now = Date.now()): string {
+  return formatElapsedMinutes(minutesSince(createdAt, now));
 }
 
 export const timeLabel = (iso: string): string => {

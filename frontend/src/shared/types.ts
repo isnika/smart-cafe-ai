@@ -548,6 +548,8 @@ export interface OrderDetail extends Order {
    */
   paidOnline?: boolean;
   items: OrderItemDetail[];
+  /** Tổng số lượng món từ backend summary (`item_count`), dùng khi list không trả mảng `items`. */
+  itemCount?: number | null;
   statusHistory: OrderStatusHistory[];
 }
 

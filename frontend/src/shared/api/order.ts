@@ -263,11 +263,14 @@ function normalizeMoney(value: unknown, key?: string): unknown {
 
 /** Mapper đơn: tiền → number; items/options/statusHistory thiếu → [] (spec gọi lịch sử là `history`). */
 export function toOrderDetail(raw: unknown): OrderDetail {
-  const o = normalizeMoney(raw) as OrderDetail & { history?: OrderDetail['statusHistory'] };
+  const o = normalizeMoney(raw) as OrderDetail & { history?: OrderDetail['statusHistory']; item_count?: unknown };
   const { history, ...rest } = o;
+  const items = (o.items ?? []).map((i) => ({ ...i, options: i.options ?? [] }));
+  const itemCountValue = num(o.itemCount ?? o.item_count);
   return {
     ...rest,
-    items: (o.items ?? []).map((i) => ({ ...i, options: i.options ?? [] })),
+    ...(itemCountValue !== null ? { itemCount: itemCountValue } : {}),
+    items,
     statusHistory: o.statusHistory ?? history ?? [],
   };
 }

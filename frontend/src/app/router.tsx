@@ -168,7 +168,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: PATHS.admin, element: <AdminDashboardPage /> },
           { path: PATHS.adminRevenue, element: <AdminRevenuePage /> },
-          { path: PATHS.adminOrders, element: <OrderManagementPage /> },
+          { path: PATHS.adminOrders, element: <OrderManagementPage readOnly /> },
           { path: PATHS.adminInvoices, element: <AdminVatInvoicesPage /> },
           { path: PATHS.adminReviews, element: <ReviewModerationPage /> },
           { path: PATHS.adminBranches, element: <AdminBranchesPage /> },

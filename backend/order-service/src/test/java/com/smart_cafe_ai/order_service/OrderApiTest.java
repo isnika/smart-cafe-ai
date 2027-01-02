@@ -277,7 +277,8 @@ class OrderApiTest {
     }
     @Test void paginationFiltersSummaryAndInternalAuthentication() throws Exception {
         var order=order(null);long id=order.path("id").asLong();
-        call(get("/api/v1/orders/me?status=Pending&size=1"),customer,null).andExpect(status().isOk()).andExpect(jsonPath("$.meta.total").value(1));
+        call(get("/api/v1/orders/me?status=Pending&size=1"),customer,null).andExpect(status().isOk()).andExpect(jsonPath("$.meta.total").value(1)).andExpect(jsonPath("$.data[0].item_count").value(2));
+        call(get("/api/v1/orders?status=Pending&size=1"),staff,null).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].item_count").value(2));
         call(get("/api/v1/orders?order_source=QR"),staff,null).andExpect(status().isOk()).andExpect(jsonPath("$.meta.total").value(0));
         call(get("/api/v1/orders/summary"),staff,null).andExpect(status().isOk()).andExpect(jsonPath("$.data.total_orders").value(1));
         call(get("/internal/orders/"+id),null,null).andExpect(status().isUnauthorized());

@@ -427,6 +427,7 @@ describe('theo dõi đơn & hàng đợi nhân viên', () => {
     loginAs('Staff', { id: 'u-staff' });
     renderApp('/staff/queue');
     const column = await screen.findByRole('region', { name: 'Mới nhận' });
+    fireEvent.click(within(column).getByRole('button', { name: /Mới nhận/ }));
     expect(await within(column).findByText(`#${dine.orderCode}`)).toBeTruthy();
     expect(within(column).getByText('Bàn 01')).toBeTruthy();
     const online = db.orders.find((o) => o.orderSource === 'Online')!;
