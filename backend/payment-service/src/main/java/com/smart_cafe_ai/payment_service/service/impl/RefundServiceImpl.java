@@ -137,7 +137,7 @@ public class RefundServiceImpl implements RefundService {
             refund = refundRepository.save(refund);
 
             // Bắn Outbox Event & thực hiện điều chỉnh hóa đơn nếu giao dịch đã từng phát hành hóa đơn
-            publishRefundProcessedEvent(refund);
+            publishRefundProcessedEvent(refund, payment.getBranchId());
             if (invoiceService != null) {
                 invoiceService.handlePostRefundAdjustment(payment, refund, staffUserId);
             }
@@ -173,17 +173,27 @@ public class RefundServiceImpl implements RefundService {
         return page.map(this::mapToResponse);
     }
 
-    private void publishRefundProcessedEvent(Refund refund) {
+    private void publishRefundProcessedEvent(Refund refund, Integer branchId) {
         List<Long> orderIds = refund.getAllocations().stream()
                 .map(RefundOrderAllocation::getOrderId)
+                .collect(Collectors.toList());
+
+        List<RefundProcessedEvent.AllocationDto> eventAllocations = refund.getAllocations().stream()
+                .map(a -> RefundProcessedEvent.AllocationDto.builder()
+                        .orderId(a.getOrderId())
+                        .amount(a.getAmount() != null ? a.getAmount() : refund.getAmount())
+                        .reverseLoyalty(a.getReverseLoyalty() == null || a.getReverseLoyalty())
+                        .build())
                 .collect(Collectors.toList());
 
         RefundProcessedEvent event = RefundProcessedEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .refundId(refund.getId())
                 .paymentId(refund.getPaymentId())
+                .branchId(branchId)
                 .amount(refund.getAmount())
                 .orderIds(orderIds)
+                .allocations(eventAllocations)
                 .restockInventory(false)
                 .reverseLoyalty(true)
                 .processedAt(refund.getProcessedAt())

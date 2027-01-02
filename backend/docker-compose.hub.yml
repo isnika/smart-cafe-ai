@@ -244,6 +244,7 @@ services:
       IDENTITY_INTERNAL_API_KEY: ${IDENTITY_INTERNAL_API_KEY:-smart-cafe-internal-identity-key}
       ENGAGEMENT_INTERNAL_BASE_URL: http://engagement-service:8087/api/v1/internal
       ENGAGEMENT_INTERNAL_API_KEY: ${ENGAGEMENT_INTERNAL_API_KEY:-smart-cafe-internal-engagement-key}
+      ORDER_EVENTS_CONSUMER_ENABLED: ${ORDER_EVENTS_CONSUMER_ENABLED:-true}
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
     depends_on:
       rabbitmq:

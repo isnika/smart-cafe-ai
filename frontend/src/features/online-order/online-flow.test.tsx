@@ -322,7 +322,7 @@ describe('checkout → đặt hàng → màn thành công (thanh toán demo ở 
     customer();
     seedCart('Pickup');
     renderApp('/checkout');
-    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt khi nhận hàng/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt tại quầy/ }));
     const button = screen.getByRole('button', { name: 'Đặt hàng' });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(button);
@@ -349,7 +349,7 @@ describe('checkout → đặt hàng → màn thành công (thanh toán demo ở 
     seedCart('Pickup');
     server.use(http.post(url('/orders'), () => HttpResponse.json({ message: 'Máy chủ đang bận' }, { status: 503 }), { once: true }));
     const { router } = renderApp('/checkout');
-    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt khi nhận hàng/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt tại quầy/ }));
     await placeOrder();
     expect((await screen.findByRole('alert')).textContent).toContain('Chưa thể đặt hàng');
     expect(router.state.location.pathname).toBe('/checkout');
@@ -366,7 +366,7 @@ describe('checkout → đặt hàng → màn thành công (thanh toán demo ở 
     customer();
     seedCart('Pickup');
     const first = renderApp('/checkout');
-    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt khi nhận hàng/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Tiền mặt tại quầy/ }));
     await placeOrder();
     await screen.findByText('Đặt hàng thành công!');
     const path = first.router.state.location.pathname;

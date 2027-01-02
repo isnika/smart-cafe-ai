@@ -18,7 +18,7 @@ import { addressToDelivery, deliveryToAddressInput, pickDefaultAddress, sameAddr
 import { useOnlineCheckout } from '../hooks/useCheckout';
 import { useAddressBook } from '../hooks/useDefaultAddress';
 import { useOnlinePricing } from '../hooks/usePricing';
-import { browserRedirect, PAYMENT_OPTIONS, type PaymentChoice } from '../payment';
+import { browserRedirect, paymentOptionsFor, type PaymentChoice } from '../payment';
 import { useOnlineCartStore, type DeliveryDetails } from '../store';
 import { identityApi, paymentApi } from '@/shared/api';
 
@@ -69,6 +69,7 @@ export default function OnlineCheckoutPage() {
     const result = await submit({
       method,
       ...(note.trim() ? { note } : {}),
+      ...(pricing.appliedCode ? { voucherCode: pricing.appliedCode } : {}),
     });
     if (!result) return;
     const { order, next } = result;
@@ -149,7 +150,7 @@ export default function OnlineCheckoutPage() {
         <fieldset>
           <legend className="mb-2 text-body-lg font-semibold">Phương thức thanh toán</legend>
           <div role="radiogroup" aria-label="Phương thức thanh toán" className="space-y-3">
-            {PAYMENT_OPTIONS.map(({ id, label, icon: Icon }) => {
+            {paymentOptionsFor(fulfillmentType).map(({ id, label, icon: Icon }) => {
               const selected = method === id;
               return (
                 <label

@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -16,7 +17,18 @@ import java.util.List;
 public class PaymentFailedEvent {
     private String eventId;
     private Long paymentId;
+    private Integer branchId;
     private List<Long> orderIds;
+    private List<AllocationDto> allocations;
     private String reason;
     private LocalDateTime failedAt;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class AllocationDto {
+        private Long orderId;
+        private BigDecimal allocatedAmount;
+    }
 }

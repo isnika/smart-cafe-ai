@@ -219,6 +219,7 @@ export const onlineV1Handlers = [
     if (!key) fail(400, 'VALIDATION_ERROR', 'Thiếu header Idempotency-Key');
     const body = await readJson<{
       cart_id?: number; fulfillment_type?: string; branch_id?: number; note?: string; voucher_code?: string;
+      payment_method?: string;
       delivery_name?: string; delivery_phone?: string; delivery_address?: string; delivery_latitude?: number; delivery_longitude?: number;
     }>(request);
 
@@ -232,6 +233,8 @@ export const onlineV1Handlers = [
 
     const fulfillment = body.fulfillment_type;
     if (fulfillment !== 'Delivery' && fulfillment !== 'Pickup') fail(400, 'VALIDATION_ERROR', 'Đơn Online bắt buộc fulfillment_type là Delivery hoặc Pickup');
+    if (body.payment_method === 'COD' && fulfillment !== 'Delivery') fail(400, 'VALIDATION_ERROR', 'COD chỉ dành cho Delivery.');
+    if (body.payment_method === 'Cash' && fulfillment === 'Delivery') fail(400, 'VALIDATION_ERROR', 'Delivery dùng COD hoặc cổng thanh toán.');
     if (fulfillment === 'Delivery' && !(body.delivery_name?.trim() && body.delivery_phone?.trim() && body.delivery_address?.trim())) {
       fail(400, 'VALIDATION_ERROR', 'Đơn giao hàng bắt buộc delivery_name/delivery_phone/delivery_address');
     }
@@ -265,9 +268,9 @@ export const onlineV1Handlers = [
     const deliveryFee = fulfillment === 'Delivery' ? DELIVERY_FEE : 0;
     const finalAmount = subTotal - voucherDiscountAmount + deliveryFee;
 
-    // VNPay/Momo → Pending_Payment (có hạn); COD/không gợi ý → Pending, payment_status Unpaid.
-    const hint = request.headers.get(H_MOCK_PAYMENT);
-    const awaitingPayment = hint === 'VNPay' || hint === 'Momo';
+    // VNPay/Momo → Pending_Payment (có hạn); COD/Cash/không gợi ý → Pending, payment_status Unpaid.
+    const hint = body.payment_method ?? request.headers.get(H_MOCK_PAYMENT);
+    const awaitingPayment = (hint === 'VNPay' || hint === 'Momo') && finalAmount > 0;
     const status: OrderStatus = awaitingPayment ? 'Pending_Payment' : 'Pending';
     const now = nowNaive();
     db.seq.order = orderId;

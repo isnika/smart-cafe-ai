@@ -11,8 +11,6 @@ import type {
 } from '@/shared/types';
 import { http } from './http';
 
-const P = '/engagement';
-
 // Loyalty uses the gateway's /api/v1/loyalty routes. The response is the card itself.
 export const getLoyaltySummary = () => http.get<LoyaltyCard>('/loyalty/me');
 export const getLoyaltyTransactions = async (page = 1, size = 20): Promise<Page<LoyaltyTransaction>> => {
@@ -20,8 +18,34 @@ export const getLoyaltyTransactions = async (page = 1, size = 20): Promise<Page<
   return { items: data, total: meta?.total ?? data.length, page: meta?.page ?? page, pageSize: meta?.size ?? size };
 };
 
-// Voucher
-export const validateVoucher = (input: ValidateVoucherInput) => http.post<VoucherValidation>(`${P}/vouchers/validate`, input);
+const VOUCHER_REASON_MESSAGE: Record<string, string> = {
+  VOUCHER_NOT_FOUND: 'Mã giảm giá không tồn tại',
+  VOUCHER_INACTIVE: 'Mã giảm giá hiện không còn hoạt động',
+  VOUCHER_OUTSIDE_PERIOD: 'Mã giảm giá chưa đến hạn hoặc đã hết hạn',
+  VOUCHER_BRANCH_MISMATCH: 'Mã giảm giá không áp dụng tại chi nhánh này',
+  VOUCHER_FULFILLMENT_MISMATCH: 'Mã giảm giá không áp dụng cho hình thức nhận hàng này',
+  VOUCHER_MIN_ORDER_AMOUNT: 'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã',
+  VOUCHER_TOTAL_LIMIT: 'Mã giảm giá đã hết lượt sử dụng',
+  VOUCHER_USER_LIMIT: 'Bạn đã dùng hết lượt cho mã giảm giá này',
+  VOUCHER_ZERO_DISCOUNT: 'Mã giảm giá không áp dụng được cho đơn hàng này',
+};
+
+// Voucher (Gateway routes /api/v1/vouchers/** → Engagement Service)
+export const validateVoucher = async (input: ValidateVoucherInput): Promise<VoucherValidation> => {
+  const res = await http.post<VoucherValidation>(
+    '/vouchers/validate',
+    {
+      code: input.code,
+      branchId: input.branchId,
+      fulfillmentType: input.fulfillmentType,
+      orderAmount: Math.round(input.subTotal),
+    },
+    { snake: true },
+  );
+  const discountAmount = Number(res.discountAmount ?? 0);
+  const message = res.message ?? (res.reason ? (VOUCHER_REASON_MESSAGE[res.reason] ?? 'Mã giảm giá không hợp lệ') : null);
+  return { ...res, discountAmount: Number.isFinite(discountAmount) ? discountAmount : 0, message };
+};
 
 // Notification
 export const listNotifications = async (params: PageParams & { type?: string; unreadOnly?: boolean } = {}): Promise<Page<Notification>> => {

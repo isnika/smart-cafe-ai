@@ -34,6 +34,7 @@ beforeEach(() => {
   requests.length = 0;
   loginAs('Customer', { id: 'u-customer', fullName: 'Nguyễn Văn A', phone: '0901234567' });
   useOnlineCartStore.setState({
+    branchId: 1,
     fulfillmentType: 'Pickup',
     lines: [{ ...latte, key: buildLineKey(latte), quantity: 2 }],
     voucherCode: null,
@@ -86,11 +87,11 @@ describe('mapping lựa chọn UI → Payment_Method', () => {
   });
 });
 
-describe('COD', () => {
+describe('COD / Cash', () => {
   it('không gọi POST /payments; giữ luồng sang màn thành công', async () => {
     const assign = vi.spyOn(browserRedirect, 'assign').mockImplementation(() => undefined);
     const { router } = renderApp('/checkout');
-    await choose(/Tiền mặt khi nhận hàng/);
+    await choose(/Tiền mặt tại quầy/);
 
     expect(await screen.findByText('Đặt hàng thành công!')).toBeTruthy();
     expect(router.state.location.pathname).toMatch(/^\/payment\/\d+\/success$/);

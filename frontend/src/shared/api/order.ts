@@ -323,16 +323,18 @@ export interface CreateOnlineOrderInput {
   deliveryLatitude?: number;
   deliveryLongitude?: number;
   note?: string;
-  /** Chỉ chế độ mock (spec tạo đơn thuộc Engagement ngoài phạm vi). Chế độ thật KHÔNG gửi. */
+  /** Phương thức thanh toán: Delivery dùng COD|VNPay|Momo; Pickup dùng Cash|VNPay|Momo. */
+  paymentMethod?: 'Cash' | 'COD' | 'VNPay' | 'Momo';
+  /** Mã khuyến mãi gửi xuống Order Service để kiểm tra và áp dụng qua Engagement Service. */
   voucherCode?: string;
 }
 
-/** Header CHỈ gửi khi chạy mock: spec POST /orders không có trường phương thức thanh toán nên mock cần gợi ý để tạo Pending_Payment. */
+/** Header bổ sung khi chạy mock cũ; cả chế độ thật và mock đều gửi `payment_method` trong body. */
 export const HEADER_MOCK_PAYMENT_METHOD = 'X-Mock-Payment-Method';
 
 /**
- * Body {cart_id, order_source:'Online', fulfillment_type, branch_id, delivery_*, note?}.
- * KHÔNG gửi user_id (server lấy từ JWT), giá/tổng tiền (server snapshot + tính), voucher_code (thật), header guest.
+ * Body {cart_id, order_source:'Online', fulfillment_type, branch_id, payment_method?, voucher_code?, delivery_*, note?}.
+ * KHÔNG gửi user_id (server lấy từ JWT), giá/tổng tiền (server snapshot + tính), header guest.
  * Idempotency-Key BẮT BUỘC: caller giữ nguyên key khi retry, sinh key mới cho lần đặt mới.
  * Bearer mặc định của http.ts (auth bật) → 401 được refresh single-flight.
  */

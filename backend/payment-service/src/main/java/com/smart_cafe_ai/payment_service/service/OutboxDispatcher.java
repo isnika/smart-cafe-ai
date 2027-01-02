@@ -30,7 +30,7 @@ public class OutboxDispatcher {
     @Value("${rabbitmq.exchange.payment:smart-cafe.payment}")
     private String paymentExchange;
 
-    @Scheduled(fixedDelayString = "${outbox.dispatcher.interval:5000}")
+    @Scheduled(fixedDelayString = "${outbox.dispatcher.interval:1000}")
     @Transactional
     public void dispatchEvents() {
         LocalDateTime now = LocalDateTime.now();

@@ -6,6 +6,7 @@ import type { OrderDetail, PaymentMethod } from '@/shared/types';
 import { PaymentInitError } from './errors';
 import { isMockMode } from './config';
 import { rememberPaymentId } from './payment-session';
+import type { OnlineFulfillment } from './store';
 
 /**
  * Lựa chọn của khách trên UI checkout. CỐ Ý không phải `PaymentMethod` của Payment service
@@ -20,23 +21,34 @@ export const PAYMENT_OPTIONS: ReadonlyArray<{ id: PaymentChoice; label: string; 
 ];
 
 /**
- * Lựa chọn UI → Payment_Method của spec (Cash|COD|VNPay|Momo). Visa/Master đi qua cổng VNPay.
- * `initiatePayment` dùng map này cho POST /payments; COD KHÔNG gọi POST /payments (đơn tạo Pending/Unpaid).
+ * Lựa chọn UI → Payment_Method của Order/Payment service (Cash|COD|VNPay|Momo).
+ * - Delivery + tiền mặt → COD
+ * - Pickup + tiền mặt → Cash (trả tại quầy khi nhận món)
+ * - Thẻ ngân hàng → VNPay; Ví MoMo → Momo
  */
 export const PAYMENT_METHOD_OF: Readonly<Record<PaymentChoice, Extract<PaymentMethod, 'COD' | 'VNPay' | 'Momo'>>> = {
   cod: 'COD',
   card: 'VNPay',
   momo: 'Momo',
 };
-export const toPaymentMethod = (choice: PaymentChoice): PaymentMethod => PAYMENT_METHOD_OF[choice];
-/** Chỉ VNPay/Momo cần cổng thanh toán (đơn có thể ở Pending_Payment); COD thu tiền khi nhận hàng. */
+export const toPaymentMethod = (choice: PaymentChoice, fulfillmentType?: OnlineFulfillment | null): PaymentMethod => {
+  if (choice === 'cod') return fulfillmentType === 'Pickup' ? 'Cash' : 'COD';
+  return PAYMENT_METHOD_OF[choice];
+};
+/** Chỉ VNPay/Momo cần cổng thanh toán (đơn ở Pending_Payment); COD/Cash thu tiền trực tiếp. */
 export const needsGateway = (choice: PaymentChoice): boolean => PAYMENT_METHOD_OF[choice] !== 'COD';
 
 /** Phương thức của một giao dịch cổng cũ → lựa chọn UI tương ứng (dùng cho retry: giữ nguyên phương thức). COD/Cash → null. */
 export const choiceOfMethod = (method: PaymentMethod): PaymentChoice | null =>
   method === 'VNPay' ? 'card' : method === 'Momo' ? 'momo' : null;
 
-export const paymentLabel = (id: PaymentChoice): string => PAYMENT_OPTIONS.find((o) => o.id === id)?.label ?? id;
+export const paymentLabel = (id: PaymentChoice, fulfillmentType?: OnlineFulfillment | null): string => {
+  if (id === 'cod' && fulfillmentType === 'Pickup') return 'Tiền mặt tại quầy';
+  return PAYMENT_OPTIONS.find((o) => o.id === id)?.label ?? id;
+};
+
+export const paymentOptionsFor = (fulfillmentType?: OnlineFulfillment | null) =>
+  PAYMENT_OPTIONS.map((o) => ({ ...o, label: paymentLabel(o.id, fulfillmentType) }));
 
 export const isPaymentChoice = (v: unknown): v is PaymentChoice => PAYMENT_OPTIONS.some((o) => o.id === v);
 

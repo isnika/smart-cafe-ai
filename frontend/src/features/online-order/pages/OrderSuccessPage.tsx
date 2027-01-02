@@ -79,7 +79,7 @@ export default function OrderSuccessPage() {
           {method && (
             <div className="flex justify-between text-gray-600">
               <dt>Phương thức thanh toán</dt>
-              <dd className="text-right">{paymentLabel(method)}</dd>
+              <dd className="text-right">{paymentLabel(method, order.fulfillmentType === 'Pickup' ? 'Pickup' : 'Delivery')}</dd>
             </div>
           )}
           <div className="flex justify-between text-body-lg font-semibold text-gray-900">

@@ -55,6 +55,7 @@ const customer = (id = CUSTOMER.id) => loginAs('Customer', { ...CUSTOMER, id });
 
 function seedCart(type: OnlineFulfillment, quantity = 2) {
   useOnlineCartStore.setState({
+    branchId: 1,
     fulfillmentType: type,
     lines: [{ ...latte, key: buildLineKey(latte), quantity }],
     voucherCode: null,
@@ -67,7 +68,7 @@ const bodyOf = async (r: Seen) => (await r.req.json()) as Record<string, unknown
 const cartCalls = () => seen.filter((r) => r.path.startsWith('/api/carts'));
 
 describe('POST /orders Online: body + header theo spec', () => {
-  it('body có order_source Online + fulfillment_type + cart_id; KHÔNG có user_id/voucher_code/address_id/giá/lines; Bearer, không header guest', async () => {
+  it('body có order_source Online + fulfillment_type + cart_id + payment_method + voucher_code; KHÔNG có user_id/address_id/giá/lines; Bearer, không header guest', async () => {
     customer();
     seedCart('Delivery');
     const order = await placeOnlineOrder({ method: 'card', note: ' Ít ngọt ', voucherCode: 'GIAM10' });
@@ -79,6 +80,8 @@ describe('POST /orders Online: body + header theo spec', () => {
       order_source: 'Online',
       fulfillment_type: 'Delivery',
       branch_id: 1,
+      payment_method: 'VNPay',
+      voucher_code: 'GIAM10',
       delivery_name: 'Nguyễn Văn A',
       delivery_phone: '0901234567',
       delivery_address: ADDRESS, // MỘT chuỗi
@@ -87,7 +90,7 @@ describe('POST /orders Online: body + header theo spec', () => {
       note: 'Ít ngọt',
     });
     expect(typeof body.cart_id).toBe('number');
-    for (const forbidden of ['user_id', 'voucher_code', 'address_id', 'lines', 'items', 'sub_total', 'delivery_fee', 'vat_amount', 'final_amount', 'payment_method']) {
+    for (const forbidden of ['user_id', 'address_id', 'lines', 'items', 'sub_total', 'delivery_fee', 'vat_amount', 'final_amount']) {
       expect(forbidden in body, forbidden).toBe(false);
     }
 
@@ -96,22 +99,22 @@ describe('POST /orders Online: body + header theo spec', () => {
     expect(h.get('idempotency-key')).toBeTruthy();
     expect(h.get('x-client-key')).toBeNull();
     expect(h.get('x-table-session-code')).toBeNull();
-    expect(h.get('x-mock-payment-method')).toBeNull(); // chế độ thật không gửi gợi ý của mock
+    expect(h.get('x-mock-payment-method')).toBeNull(); // chế độ thật dùng body.payment_method, không gửi header mock
 
-    // Server tự tính toàn bộ tiền; chủ đơn lấy từ JWT
+    // Server tự tính toàn bộ tiền; chủ đơn lấy từ JWT; VNPay → Pending_Payment (có hạn)
     expect(order).toMatchObject({
-      orderSource: 'Online', fulfillmentType: 'Delivery', userId: CUSTOMER.id, status: 'Pending', paymentStatus: 'Unpaid',
-      subTotal: 90_000, deliveryFee: 15_000, finalAmount: 105_000, deliveryAddress: ADDRESS,
+      orderSource: 'Online', fulfillmentType: 'Delivery', userId: CUSTOMER.id, status: 'Pending_Payment', paymentStatus: 'Unpaid',
+      subTotal: 90_000, voucherCode: 'GIAM10', voucherDiscountAmount: 9_000, deliveryFee: 15_000, finalAmount: 96_000, deliveryAddress: ADDRESS,
     });
-    expect(order.voucherCode).toBeNull();
+    expect(order.expiresAt).toBeTruthy();
   });
 
-  it('Pickup: không gửi delivery_*', async () => {
+  it('Pickup: không gửi delivery_* và map tiền mặt thành Cash (không phải COD)', async () => {
     customer();
     seedCart('Pickup');
     await placeOnlineOrder({ method: 'cod' });
     const body = await bodyOf(orderPosts()[0]!);
-    expect(body).toMatchObject({ order_source: 'Online', fulfillment_type: 'Pickup' });
+    expect(body).toMatchObject({ order_source: 'Online', fulfillment_type: 'Pickup', payment_method: 'Cash' });
     expect(Object.keys(body).filter((k) => k.startsWith('delivery_'))).toEqual([]);
   });
 });
@@ -225,10 +228,12 @@ describe('Idempotency-Key', () => {
 });
 
 describe('phương thức thanh toán', () => {
-  it('Visa/Master → VNPay, MoMo → Momo, COD → COD', () => {
+  it('Visa/Master → VNPay, MoMo → Momo, Delivery+cod → COD, Pickup+cod → Cash', () => {
     expect(toPaymentMethod('card')).toBe('VNPay');
     expect(toPaymentMethod('momo')).toBe('Momo');
     expect(toPaymentMethod('cod')).toBe('COD');
+    expect(toPaymentMethod('cod', 'Delivery')).toBe('COD');
+    expect(toPaymentMethod('cod', 'Pickup')).toBe('Cash');
     expect(needsGateway('card')).toBe(true);
     expect(needsGateway('momo')).toBe(true);
     expect(needsGateway('cod')).toBe(false);
@@ -424,6 +429,7 @@ describe('lỗi nghiệp vụ 409/422', () => {
   it('món hết hàng (422 OUT_OF_STOCK) khi đồng bộ giỏ → ApiError 422, không tạo đơn', async () => {
     customer();
     useOnlineCartStore.setState({
+      branchId: 1,
       fulfillmentType: 'Pickup',
       lines: [{ ...latte, variantId: 41, productName: 'Matcha', options: [], key: 'v41', quantity: 1 }],
     });
@@ -446,12 +452,12 @@ describe('lỗi nghiệp vụ 409/422', () => {
   });
 });
 
-describe('voucher (Engagement, ngoài phạm vi)', () => {
-  it('chế độ thật: ô nhập + nút bị vô hiệu hoá kèm chú thích', () => {
+describe('voucher (tích hợp Engagement)', () => {
+  it('chế độ thật: ô nhập + nút hoạt động bình thường', () => {
     render(<VoucherBox appliedCode={null} message={null} />);
-    expect((screen.getByPlaceholderText('Nhập mã giảm giá') as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Áp dụng' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/sẽ sớm được hỗ trợ/)).toBeTruthy();
+    expect((screen.getByPlaceholderText('Nhập mã giảm giá') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Áp dụng' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/sẽ sớm được hỗ trợ/)).toBeNull();
   });
 
   it('mock: giữ hành vi hiện có (ô nhập bật)', () => {
@@ -461,15 +467,16 @@ describe('voucher (Engagement, ngoài phạm vi)', () => {
     expect(screen.queryByText(/sẽ sớm được hỗ trợ/)).toBeNull();
   });
 
-  it('mock: voucher_code được gửi và áp dụng; chế độ thật: không gửi dù có mã trong state', async () => {
+  it('cả chế độ thật và mock: voucher_code được gửi và áp dụng đúng', async () => {
     customer();
     vi.stubEnv('VITE_USE_MOCK', 'true');
     seedCart('Pickup');
-    const withVoucher = await placeOnlineOrder({ method: 'cod', voucherCode: 'GIAM10' });
-    expect(withVoucher).toMatchObject({ voucherCode: 'GIAM10', voucherDiscountAmount: 9_000, finalAmount: 81_000 });
+    const withVoucherMock = await placeOnlineOrder({ method: 'cod', voucherCode: 'GIAM10' });
+    expect(withVoucherMock).toMatchObject({ voucherCode: 'GIAM10', voucherDiscountAmount: 9_000, finalAmount: 81_000 });
     vi.unstubAllEnvs();
     seedCart('Pickup');
-    await placeOnlineOrder({ method: 'cod', voucherCode: 'GIAM10' });
-    expect('voucher_code' in (await bodyOf(orderPosts().at(-1)!))).toBe(false);
+    const withVoucherReal = await placeOnlineOrder({ method: 'cod', voucherCode: 'GIAM10' });
+    expect((await bodyOf(orderPosts().at(-1)!)).voucher_code).toBe('GIAM10');
+    expect(withVoucherReal).toMatchObject({ voucherCode: 'GIAM10', voucherDiscountAmount: 9_000, finalAmount: 81_000 });
   });
 });

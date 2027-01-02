@@ -147,39 +147,50 @@ public class PaymentServiceImpl implements PaymentService {
                 if (alloc.getOrderId() == null) continue;
                 try {
                     ApiResponse<OrderDto> orderRes = orderClient.getOrderById(alloc.getOrderId());
-                    if (orderRes != null && orderRes.isSuccess() && orderRes.getData() != null) {
-                        OrderDto od = orderRes.getData();
-                        BigDecimal amt = od.getTotalAmount() != null ? od.getTotalAmount() : BigDecimal.ZERO;
-                        orderAmounts.put(alloc.getOrderId(), amt);
-                        totalAmount = totalAmount.add(amt);
-                        if (branchId == null) branchId = od.getBranchId();
-                        if (resolvedTableSessionId == null) resolvedTableSessionId = od.getTableSessionId();
+                    if (orderRes == null || !orderRes.isSuccess() || orderRes.getData() == null) {
+                        throw new BusinessException("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng #" + alloc.getOrderId(), HttpStatus.NOT_FOUND);
                     }
+                    OrderDto od = orderRes.getData();
+                    if (od.getTotalAmount() == null || od.getTotalAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                        throw new BusinessException("INVALID_ORDER_AMOUNT", "Số tiền đơn hàng #" + alloc.getOrderId() + " không hợp lệ", HttpStatus.UNPROCESSABLE_ENTITY);
+                    }
+                    orderAmounts.put(alloc.getOrderId(), od.getTotalAmount());
+                    totalAmount = totalAmount.add(od.getTotalAmount());
+                    if (branchId == null) branchId = od.getBranchId();
+                    if (resolvedTableSessionId == null) resolvedTableSessionId = od.getTableSessionId();
+                } catch (BusinessException be) {
+                    throw be;
                 } catch (Exception e) {
-                    log.warn("Multi-order lookup failed for #{}: {}", alloc.getOrderId(), e.getMessage());
+                    log.error("Multi-order lookup failed for #{}: {}", alloc.getOrderId(), e.getMessage());
+                    throw new BusinessException("ORDER_SERVICE_UNAVAILABLE", "Không thể xác minh thông tin đơn hàng #" + alloc.getOrderId() + " từ Order Service", HttpStatus.BAD_GATEWAY);
                 }
+            }
+            if (orderAmounts.isEmpty()) {
+                throw new BusinessException("INVALID_TARGET", "Danh sách phân bổ đơn hàng không hợp lệ", HttpStatus.BAD_REQUEST);
             }
         } else if (hasOrder) {
             BigDecimal singleAmount;
             try {
                 ApiResponse<OrderDto> orderRes = orderClient.getOrderById(request.getOrderId());
-                if (orderRes != null && orderRes.isSuccess() && orderRes.getData() != null) {
-                    OrderDto order = orderRes.getData();
-                    singleAmount = order.getTotalAmount();
-                    if (branchId == null) {
-                        branchId = order.getBranchId();
-                    }
-                    if (resolvedTableSessionId == null) {
-                        resolvedTableSessionId = order.getTableSessionId();
-                    }
-                } else {
-                    singleAmount = new BigDecimal("54000");
-                    if (branchId == null) branchId = 1;
+                if (orderRes == null || !orderRes.isSuccess() || orderRes.getData() == null) {
+                    throw new BusinessException("ORDER_NOT_FOUND", "Không tìm thấy đơn hàng #" + request.getOrderId(), HttpStatus.NOT_FOUND);
                 }
+                OrderDto order = orderRes.getData();
+                singleAmount = order.getTotalAmount();
+                if (singleAmount == null || singleAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException("INVALID_ORDER_AMOUNT", "Số tiền đơn hàng #" + request.getOrderId() + " không hợp lệ để thanh toán", HttpStatus.UNPROCESSABLE_ENTITY);
+                }
+                if (branchId == null) {
+                    branchId = order.getBranchId();
+                }
+                if (resolvedTableSessionId == null) {
+                    resolvedTableSessionId = order.getTableSessionId();
+                }
+            } catch (BusinessException be) {
+                throw be;
             } catch (Exception e) {
-                log.warn("Feign orderClient call failed (service might be offline): {}. Using mock amount.", e.getMessage());
-                singleAmount = new BigDecimal("54000");
-                if (branchId == null) branchId = 1;
+                log.error("Feign orderClient call failed for order #{}: {}", request.getOrderId(), e.getMessage());
+                throw new BusinessException("ORDER_SERVICE_UNAVAILABLE", "Không thể xác minh số tiền đơn hàng #" + request.getOrderId() + " từ Order Service", HttpStatus.BAD_GATEWAY);
             }
             totalAmount = singleAmount;
             orderAmounts.put(request.getOrderId(), singleAmount);
@@ -206,12 +217,11 @@ public class PaymentServiceImpl implements PaymentService {
                     }
                 }
             } catch (Exception e) {
-                log.warn("Feign orderClient.getOrdersByTableSession failed: {}", e.getMessage());
+                log.error("Feign orderClient.getOrdersByTableSession failed for session #{}: {}", request.getTableSessionId(), e.getMessage());
+                throw new BusinessException("ORDER_SERVICE_UNAVAILABLE", "Không thể tải danh sách đơn chưa thanh toán của phiên bàn #" + request.getTableSessionId(), HttpStatus.BAD_GATEWAY);
             }
             if (orderAmounts.isEmpty()) {
-                totalAmount = new BigDecimal("100000");
-                orderAmounts.put(1001L, totalAmount);
-                if (branchId == null) branchId = 1;
+                throw new BusinessException("NO_UNPAID_ORDERS", "Phiên bàn #" + request.getTableSessionId() + " không có đơn hàng nào cần thanh toán", HttpStatus.UNPROCESSABLE_ENTITY);
             }
         }
 
@@ -892,8 +902,6 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private void publishPaymentSuccessEvent(Payment payment) {
-        syncOrderPaymentStatus(payment);
-
         List<PaymentOrderAllocation> allocations = (payment.getAllocations() != null && !payment.getAllocations().isEmpty())
                 ? payment.getAllocations()
                 : allocationRepository.findByPaymentId(payment.getId());
@@ -940,14 +948,27 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private void publishPaymentFailedEvent(Payment payment, String reason) {
-        List<Long> orderIds = payment.getAllocations().stream()
-                .map(PaymentOrderAllocation::getOrderId)
-                .collect(Collectors.toList());
+        List<PaymentOrderAllocation> allocations = (payment.getAllocations() != null && !payment.getAllocations().isEmpty())
+                ? payment.getAllocations()
+                : allocationRepository.findByPaymentId(payment.getId());
+
+        List<Long> orderIds = allocations != null
+                ? allocations.stream().map(PaymentOrderAllocation::getOrderId).collect(Collectors.toList())
+                : Collections.emptyList();
+
+        List<PaymentFailedEvent.AllocationDto> eventAllocations = allocations != null
+                ? allocations.stream().map(a -> PaymentFailedEvent.AllocationDto.builder()
+                        .orderId(a.getOrderId())
+                        .allocatedAmount(a.getAllocatedAmount() != null ? a.getAllocatedAmount() : payment.getAmount())
+                        .build()).collect(Collectors.toList())
+                : Collections.emptyList();
 
         PaymentFailedEvent event = PaymentFailedEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .paymentId(payment.getId())
+                .branchId(payment.getBranchId())
                 .orderIds(orderIds)
+                .allocations(eventAllocations)
                 .reason(reason)
                 .failedAt(LocalDateTime.now())
                 .build();

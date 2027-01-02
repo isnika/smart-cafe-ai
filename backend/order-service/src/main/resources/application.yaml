@@ -102,5 +102,5 @@ app:
     expiry-delay-ms: 30000
   order-events:
     publisher-enabled: ${ORDER_EVENTS_PUBLISHER_ENABLED:true}
-    consumer-enabled: ${ORDER_EVENTS_CONSUMER_ENABLED:false}
+    consumer-enabled: ${ORDER_EVENTS_CONSUMER_ENABLED:true}
     publish-delay-ms: 1000

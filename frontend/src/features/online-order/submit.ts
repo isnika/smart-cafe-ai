@@ -13,10 +13,9 @@ import { toPaymentMethod, type PaymentChoice } from './payment';
 import { useOnlineCartStore, type DeliveryDetails, type OnlineFulfillment } from './store';
 
 /**
- * Body POST /orders của đơn Online (spec "4. Order / Đặt hàng"):
- * {cart_id, order_source:'Online', fulfillment_type, branch_id, delivery_*, note}.
- * KHÔNG có user_id (server lấy từ JWT), voucher_code (Engagement ngoài phạm vi; chỉ mock), giá/tổng tiền (server tính),
- * address_id (địa chỉ gửi dạng một chuỗi + lat/lng).
+ * Body POST /orders của đơn Online:
+ * {cart_id, order_source:'Online', fulfillment_type, branch_id, payment_method?, voucher_code?, delivery_*, note?}.
+ * KHÔNG có user_id (server lấy từ JWT), giá/tổng tiền (server tính), address_id (địa chỉ gửi dạng một chuỗi + lat/lng).
  */
 export function buildOnlineOrderInput(args: {
   cartId: number;
@@ -24,6 +23,7 @@ export function buildOnlineOrderInput(args: {
   fulfillmentType: OnlineFulfillment;
   delivery?: DeliveryDetails;
   note?: string;
+  paymentMethod?: 'Cash' | 'COD' | 'VNPay' | 'Momo';
   voucherCode?: string;
 }): CreateOnlineOrderInput {
   const note = args.note?.trim();
@@ -31,6 +31,7 @@ export function buildOnlineOrderInput(args: {
     cartId: args.cartId,
     branchId: args.branchId ?? ONLINE_BRANCH_ID,
     ...(note ? { note } : {}),
+    ...(args.paymentMethod ? { paymentMethod: args.paymentMethod } : {}),
     ...(args.voucherCode && isVoucherEnabled() ? { voucherCode: args.voucherCode } : {}),
   };
   if (args.fulfillmentType === 'Pickup') return { ...common, fulfillmentType: 'Pickup' };
@@ -127,17 +128,19 @@ export function placeOnlineOrder(opts: { note?: string; voucherCode?: string; me
       current.branchId = cart.branchId;
     }
 
+    const paymentMethod = opts.method ? toPaymentMethod(opts.method, fulfillmentType) : undefined;
     const input = buildOnlineOrderInput({
       cartId: current.cartId,
       branchId: current.branchId ?? branchId,
       fulfillmentType,
       ...(normalizedDelivery ? { delivery: normalizedDelivery } : {}),
       ...(opts.note ? { note: opts.note } : {}),
+      ...(paymentMethod ? { paymentMethod } : {}),
       ...(voucherCode ? { voucherCode } : {}),
     });
     const order = await orderApi.createOnlineOrder(input, {
       idempotencyKey: current.key,
-      ...(isMockMode() && opts.method ? { mockPaymentMethod: toPaymentMethod(opts.method) } : {}),
+      ...(isMockMode() && paymentMethod ? { mockPaymentMethod: paymentMethod } : {}),
     });
     assertAccount();
     usePlacedOrders.getState().record(order);

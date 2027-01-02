@@ -3,6 +3,8 @@ package com.smart_cafe_ai.payment_service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart_cafe_ai.payment_service.client.OrderClient;
 import com.smart_cafe_ai.payment_service.client.StoreClient;
+import com.smart_cafe_ai.payment_service.dto.ApiResponse;
+import com.smart_cafe_ai.payment_service.dto.client.OrderDto;
 import com.smart_cafe_ai.payment_service.dto.payment.CreatePaymentRequest;
 import com.smart_cafe_ai.payment_service.dto.payment.PaymentResponse;
 import com.smart_cafe_ai.payment_service.entity.Payment;
@@ -229,6 +231,8 @@ public class PaymentGatewayFlowTest {
     @Test
     @DisplayName("createPayment MoMo - HTTP 400 từ MoMo trả BusinessException MOMO_ERROR kèm mã lỗi thật")
     void testCreatePayment_MomoHttp400ReturnsMomoError() {
+        OrderDto orderDto = OrderDto.builder().id(12L).branchId(1).totalAmount(new BigDecimal("54000")).build();
+        when(orderClient.getOrderById(12L)).thenReturn(ApiResponse.success(orderDto));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
             Payment p = inv.getArgument(0);
             if (p.getId() == null) p.setId(501L);
@@ -250,5 +254,22 @@ public class PaymentGatewayFlowTest {
                 () -> paymentService.createPayment(req, "cust-1", "127.0.0.1"));
         assertEquals("MOMO_ERROR", ex.getErrorCode());
         assertTrue(ex.getMessage().contains("11007"));
+    }
+
+    @Test
+    @DisplayName("createPayment - không fallback số tiền giả khi Order Service không phản hồi")
+    void testCreatePayment_OrderClientFailureThrowsBadGateway() {
+        when(orderClient.getOrderById(99L)).thenThrow(new RuntimeException("Connection refused"));
+
+        CreatePaymentRequest req = CreatePaymentRequest.builder()
+                .orderId(99L)
+                .paymentMethod(PaymentMethod.VNPay)
+                .build();
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> paymentService.createPayment(req, "cust-1", "127.0.0.1"));
+        assertEquals("ORDER_SERVICE_UNAVAILABLE", ex.getErrorCode());
+        assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatus());
+        verify(paymentRepository, never()).save(any());
     }
 }

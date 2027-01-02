@@ -17,9 +17,21 @@ public class RefundProcessedEvent {
     private String eventId;
     private Long refundId;
     private Long paymentId;
+    private Integer branchId;
     private BigDecimal amount;
     private List<Long> orderIds;
+    private List<AllocationDto> allocations;
     private boolean restockInventory;
     private boolean reverseLoyalty;
     private LocalDateTime processedAt;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class AllocationDto {
+        private Long orderId;
+        private BigDecimal amount;
+        private boolean reverseLoyalty;
+    }
 }

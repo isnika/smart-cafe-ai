@@ -66,6 +66,7 @@ public class RecipeServiceImpl implements RecipeService {
     @Transactional
     public RecipeResponse setRecipeForVariant(Integer variantId, RecipeRequest request) {
         recipeRepository.deleteByVariantId(variantId);
+        recipeRepository.flush();
 
         List<Integer> ingredientIds = request.getItems().stream()
                 .map(RecipeItemRequest::getIngredientId)

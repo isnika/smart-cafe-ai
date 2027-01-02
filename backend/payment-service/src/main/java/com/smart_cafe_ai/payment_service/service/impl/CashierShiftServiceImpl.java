@@ -74,7 +74,13 @@ public class CashierShiftServiceImpl implements CashierShiftService {
                 .orElse(null);
 
         if (shift == null) {
-            // Tự động mở ca nếu nhân viên chưa mở ca
+            shift = cashierShiftRepository
+                    .findFirstByBranchIdAndRegisterCodeAndStatus(1, "MAIN", CashierShiftStatus.Open)
+                    .orElse(null);
+        }
+
+        if (shift == null) {
+            // Tự động mở ca nếu chưa có ca nào mở ở quầy MAIN
             shift = CashierShift.builder()
                     .branchId(1)
                     .registerCode("MAIN")

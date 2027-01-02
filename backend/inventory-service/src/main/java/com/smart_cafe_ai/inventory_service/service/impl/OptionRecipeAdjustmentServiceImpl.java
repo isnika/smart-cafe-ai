@@ -39,6 +39,7 @@ public class OptionRecipeAdjustmentServiceImpl implements OptionRecipeAdjustment
     @Transactional
     public List<OptionRecipeAdjustmentResponse> setAdjustmentsForOption(Integer optionId, OptionRecipeAdjustmentRequest request) {
         optionRecipeAdjustmentRepository.deleteByOptionId(optionId);
+        optionRecipeAdjustmentRepository.flush();
 
         List<Integer> ingredientIds = request.getItems().stream()
                 .map(OptionRecipeAdjustmentItemRequest::getIngredientId)
