@@ -36,6 +36,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
@@ -64,13 +65,13 @@ public class PaymentServiceImpl implements PaymentService {
     @PersistenceContext
     private EntityManager entityManager;
 
-    @Value("${payment.vnpay.url:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}")
+    @Value("${payment.vnpay.url:https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}")
     private String vnpayUrl;
 
-    @Value("${payment.vnpay.tmn-code:SMARTCAFE}")
+    @Value("${payment.vnpay.tmn-code:B4GCD6XY}")
     private String vnpTmnCode;
 
-    @Value("${payment.vnpay.hash-secret:SECRETKEYVNPAYSMARTCAFE12345678}")
+    @Value("${payment.vnpay.hash-secret:SFMGAQELQPRTWKMCXZJNFBBUFVYFLQHS}")
     private String vnpHashSecret;
 
     @Value("${payment.vnpay.return-url:http://localhost:3000/payment/vnpay-return}")
@@ -79,13 +80,13 @@ public class PaymentServiceImpl implements PaymentService {
     @Value("${payment.momo.endpoint:https://test-payment.momo.vn/v2/gateway/api/create}")
     private String momoEndpoint;
 
-    @Value("${payment.momo.partner-code:MOMOBKUN20180529}")
+    @Value("${payment.momo.partner-code:MOMO}")
     private String momoPartnerCode;
 
-    @Value("${payment.momo.access-key:klm05TvNBzhg7h7j}")
+    @Value("${payment.momo.access-key:F8BBA842ECF85}")
     private String momoAccessKey;
 
-    @Value("${payment.momo.secret-key:at67qH6mk8w5Y1nAyMoYKMWACiEi2bsa}")
+    @Value("${payment.momo.secret-key:K951B6PE1waDMi640xX08PD3vg6EkVlz}")
     private String momoSecretKey;
 
     @Value("${payment.momo.return-url:http://localhost:3000/payment/momo-return}")
@@ -121,8 +122,17 @@ public class PaymentServiceImpl implements PaymentService {
         if (request.getIdempotencyKey() != null && !request.getIdempotencyKey().isBlank()) {
             Optional<Payment> existingPayment = paymentRepository.findByIdempotencyKey(request.getIdempotencyKey());
             if (existingPayment.isPresent()) {
-                log.info("Idempotent request matched payment #{}", existingPayment.get().getId());
-                return mapToResponse(existingPayment.get(), null);
+                Payment existing = existingPayment.get();
+                log.info("Idempotent request matched payment #{}", existing.getId());
+                String existingUrl = null;
+                if (existing.getStatus() == PaymentStatus.Pending) {
+                    if (existing.getPaymentMethod() == PaymentMethod.VNPay) {
+                        existingUrl = generateVnPayUrl(existing, request.getReturnUrl(), clientIp);
+                    } else if (existing.getPaymentMethod() == PaymentMethod.Momo) {
+                        existingUrl = generateMomoPaymentUrl(existing, request.getReturnUrl());
+                    }
+                }
+                return mapToResponse(existing, existingUrl);
             }
         }
 
@@ -461,16 +471,17 @@ public class PaymentServiceImpl implements PaymentService {
         String transactionNo = params.get("vnp_TransactionNo");
 
         if ("00".equals(responseCode)) {
+            String normalizedTxn = normalizeGatewayTransactionId(transactionNo);
             payment.setStatus(PaymentStatus.Success);
-            payment.setTransactionId(transactionNo);
+            payment.setTransactionId(normalizedTxn != null ? normalizedTxn : txnRef);
             payment.setPaidAt(LocalDateTime.now());
             payment = paymentRepository.save(payment);
 
             publishPaymentSuccessEvent(payment);
-            log.info("VNPay IPN: Payment #{} succeeded with transactionId {}", paymentId, transactionNo);
+            log.info("VNPay IPN: Payment #{} succeeded with transactionId {}", paymentId, payment.getTransactionId());
         } else {
-            payment.setStatus(PaymentStatus.Failed);
-            payment.setTransactionId(transactionNo);
+            payment.setStatus("24".equals(responseCode) ? PaymentStatus.Cancelled : PaymentStatus.Failed);
+            payment.setTransactionId(normalizeGatewayTransactionId(transactionNo));
             payment = paymentRepository.save(payment);
 
             publishPaymentFailedEvent(payment, "VNPay response code: " + responseCode);
@@ -487,7 +498,7 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentResponse processVnPayReturn(Map<String, String> params) {
         boolean isValidSignature = VnPayUtil.validateSignature(params, vnpHashSecret);
         String txnRef = params.get("vnp_TxnRef");
-        if (txnRef == null) {
+        if (txnRef == null || txnRef.isBlank()) {
             throw new BusinessException("INVALID_RETURN", "Mã đơn thanh toán không hợp lệ", HttpStatus.BAD_REQUEST);
         }
 
@@ -498,18 +509,45 @@ public class PaymentServiceImpl implements PaymentService {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Giao dịch thanh toán", paymentId));
 
+        String transactionNo = params.get("vnp_TransactionNo");
+        String eventKey = txnRef + "_" + (transactionNo != null && !transactionNo.isBlank() ? transactionNo : "0");
+        saveGatewayLog(txnRef, GatewayProvider.VNPay, GatewayDirection.Callback, eventKey, isValidSignature, 200, params);
+
         if (!isValidSignature) {
             log.warn("VNPay Return: Invalid signature for payment #{}", paymentId);
             return mapToResponse(payment, null);
         }
 
+        String vnpAmountStr = params.get("vnp_Amount");
+        if (vnpAmountStr != null && !vnpAmountStr.isBlank()) {
+            try {
+                BigDecimal vnpAmount = new BigDecimal(vnpAmountStr).divide(BigDecimal.valueOf(100));
+                if (payment.getAmount().compareTo(vnpAmount) != 0) {
+                    log.warn("VNPay Return: Amount mismatch for payment #{}. Expected {}, got {}", paymentId, payment.getAmount(), vnpAmount);
+                    return mapToResponse(payment, null);
+                }
+            } catch (NumberFormatException e) {
+                log.warn("VNPay Return: Invalid vnp_Amount '{}' for payment #{}", vnpAmountStr, paymentId);
+                return mapToResponse(payment, null);
+            }
+        }
+
         String responseCode = params.get("vnp_ResponseCode");
         if ("00".equals(responseCode) && payment.getStatus() == PaymentStatus.Pending) {
+            String normalizedTxn = normalizeGatewayTransactionId(transactionNo);
             payment.setStatus(PaymentStatus.Success);
-            payment.setTransactionId(params.get("vnp_TransactionNo"));
+            payment.setTransactionId(normalizedTxn != null ? normalizedTxn : txnRef);
             payment.setPaidAt(LocalDateTime.now());
             payment = paymentRepository.save(payment);
             publishPaymentSuccessEvent(payment);
+            log.info("VNPay Return: Payment #{} marked as Success with transactionId {}", paymentId, payment.getTransactionId());
+        } else if (responseCode != null && !responseCode.isBlank() && !"00".equals(responseCode)
+                && payment.getStatus() == PaymentStatus.Pending) {
+            payment.setStatus("24".equals(responseCode) ? PaymentStatus.Cancelled : PaymentStatus.Failed);
+            payment.setTransactionId(normalizeGatewayTransactionId(transactionNo));
+            payment = paymentRepository.save(payment);
+            publishPaymentFailedEvent(payment, "VNPay Return response code: " + responseCode);
+            log.warn("VNPay Return: Payment #{} marked as {} with response code {}", paymentId, payment.getStatus(), responseCode);
         }
 
         return mapToResponse(payment, null);
@@ -588,20 +626,21 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         if (resultCode != null && resultCode == 0) {
+            String normalizedTxn = normalizeGatewayTransactionId(transId);
             payment.setStatus(PaymentStatus.Success);
-            payment.setTransactionId(transId);
+            payment.setTransactionId(normalizedTxn != null ? normalizedTxn : orderIdStr);
             payment.setPaidAt(LocalDateTime.now());
             payment = paymentRepository.save(payment);
 
             publishPaymentSuccessEvent(payment);
-            log.info("MoMo IPN: Payment #{} succeeded with transactionId {}", paymentId, transId);
+            log.info("MoMo IPN: Payment #{} succeeded with transactionId {}", paymentId, payment.getTransactionId());
         } else {
-            payment.setStatus(PaymentStatus.Failed);
-            payment.setTransactionId(transId);
+            payment.setStatus(Integer.valueOf(1006).equals(resultCode) ? PaymentStatus.Cancelled : PaymentStatus.Failed);
+            payment.setTransactionId(normalizeGatewayTransactionId(transId));
             payment = paymentRepository.save(payment);
 
             publishPaymentFailedEvent(payment, "MoMo result code: " + resultCode);
-            log.warn("MoMo IPN: Payment #{} failed with result code {}", paymentId, resultCode);
+            log.warn("MoMo IPN: Payment #{} marked as {} with result code {}", paymentId, payment.getStatus(), resultCode);
         }
 
         response.put("resultCode", 0);
@@ -635,22 +674,38 @@ public class PaymentServiceImpl implements PaymentService {
             return mapToResponse(payment, null);
         }
 
+        String amountStr = params.get("amount");
+        if (amountStr != null && !amountStr.isBlank()) {
+            try {
+                BigDecimal momoAmount = new BigDecimal(amountStr);
+                if (payment.getAmount().compareTo(momoAmount) != 0) {
+                    log.warn("MoMo Return: Amount mismatch for payment #{}. Expected {}, got {}", paymentId, payment.getAmount(), momoAmount);
+                    return mapToResponse(payment, null);
+                }
+            } catch (NumberFormatException e) {
+                log.warn("MoMo Return: Invalid amount '{}' for payment #{}", amountStr, paymentId);
+                return mapToResponse(payment, null);
+            }
+        }
+
         String resultCode = params.get("resultCode");
         if ("0".equals(resultCode) && payment.getStatus() == PaymentStatus.Pending) {
+            String normalizedTxn = normalizeGatewayTransactionId(transId);
             payment.setStatus(PaymentStatus.Success);
-            payment.setTransactionId(transId);
+            payment.setTransactionId(normalizedTxn != null ? normalizedTxn : orderIdStr);
             payment.setPaidAt(LocalDateTime.now());
             payment = paymentRepository.save(payment);
 
             publishPaymentSuccessEvent(payment);
-            log.info("MoMo Return: Payment #{} marked as Success with transactionId {}", paymentId, transId);
-        } else if (!"0".equals(resultCode) && payment.getStatus() == PaymentStatus.Pending) {
-            payment.setStatus(PaymentStatus.Failed);
-            payment.setTransactionId(transId);
+            log.info("MoMo Return: Payment #{} marked as Success with transactionId {}", paymentId, payment.getTransactionId());
+        } else if (resultCode != null && !resultCode.isBlank() && !"0".equals(resultCode)
+                && payment.getStatus() == PaymentStatus.Pending) {
+            payment.setStatus("1006".equals(resultCode) ? PaymentStatus.Cancelled : PaymentStatus.Failed);
+            payment.setTransactionId(normalizeGatewayTransactionId(transId));
             payment = paymentRepository.save(payment);
 
             publishPaymentFailedEvent(payment, "MoMo Return result code: " + resultCode);
-            log.warn("MoMo Return: Payment #{} marked as Failed with result code {}", paymentId, resultCode);
+            log.warn("MoMo Return: Payment #{} marked as {} with result code {}", paymentId, payment.getStatus(), resultCode);
         }
 
         return mapToResponse(payment, null);
@@ -661,10 +716,14 @@ public class PaymentServiceImpl implements PaymentService {
     // -------------------------------------------------------------
 
     private String generateVnPayUrl(Payment payment, String customReturnUrl, String clientIp) {
+        String tmnCode = vnpTmnCode != null ? vnpTmnCode.trim() : "";
+        String hashSecret = vnpHashSecret != null ? vnpHashSecret.trim() : "";
+        String safeIp = (clientIp != null && !clientIp.isBlank() && !clientIp.contains(":")) ? clientIp.trim() : "127.0.0.1";
+
         Map<String, String> vnpParams = new HashMap<>();
         vnpParams.put("vnp_Version", "2.1.0");
         vnpParams.put("vnp_Command", "pay");
-        vnpParams.put("vnp_TmnCode", vnpTmnCode);
+        vnpParams.put("vnp_TmnCode", tmnCode);
         vnpParams.put("vnp_Amount", String.valueOf(payment.getAmount().multiply(BigDecimal.valueOf(100)).longValue()));
         vnpParams.put("vnp_CurrCode", "VND");
         String vnpTxnRef = payment.getId() + "_" + System.currentTimeMillis();
@@ -673,7 +732,7 @@ public class PaymentServiceImpl implements PaymentService {
         vnpParams.put("vnp_OrderType", "other");
         vnpParams.put("vnp_Locale", "vn");
         vnpParams.put("vnp_ReturnUrl", customReturnUrl != null && !customReturnUrl.isBlank() ? customReturnUrl : vnpReturnUrl);
-        vnpParams.put("vnp_IpAddr", clientIp != null && !clientIp.isBlank() ? clientIp : "127.0.0.1");
+        vnpParams.put("vnp_IpAddr", safeIp);
 
         TimeZone vnTimeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
         Calendar cld = Calendar.getInstance(vnTimeZone);
@@ -686,10 +745,15 @@ public class PaymentServiceImpl implements PaymentService {
         String vnpExpireDate = formatter.format(cld.getTime());
         vnpParams.put("vnp_ExpireDate", vnpExpireDate);
 
-        return VnPayUtil.buildPaymentUrl(vnpayUrl, vnpParams, vnpHashSecret);
+        return VnPayUtil.buildPaymentUrl(vnpayUrl != null ? vnpayUrl.trim() : "", vnpParams, hashSecret);
     }
 
     private String generateMomoPaymentUrl(Payment payment, String customReturnUrl) {
+        String partnerCode = momoPartnerCode != null ? momoPartnerCode.trim() : "";
+        String accessKey = momoAccessKey != null ? momoAccessKey.trim() : "";
+        String secretKey = momoSecretKey != null ? momoSecretKey.trim() : "";
+        String endpoint = momoEndpoint != null ? momoEndpoint.trim() : "";
+
         long amount = payment.getAmount().longValue();
         String orderId = payment.getId() + "_" + System.currentTimeMillis();
         String requestId = orderId;
@@ -702,21 +766,21 @@ public class PaymentServiceImpl implements PaymentService {
         String requestType = "captureWallet";
 
         String signature = MomoUtil.buildCreatePaymentSignature(
-                momoAccessKey,
+                accessKey,
                 amount,
                 extraData,
                 ipnUrl,
                 orderId,
                 orderInfo,
-                momoPartnerCode,
+                partnerCode,
                 redirectUrl,
                 requestId,
                 requestType,
-                momoSecretKey
+                secretKey
         );
 
         MomoCreatePaymentRequest momoRequest = MomoCreatePaymentRequest.builder()
-                .partnerCode(momoPartnerCode)
+                .partnerCode(partnerCode)
                 .partnerName("Smart Cafe AI")
                 .storeId("SmartCafeBranch_" + (payment.getBranchId() != null ? payment.getBranchId() : 1))
                 .requestId(requestId)
@@ -736,9 +800,9 @@ public class PaymentServiceImpl implements PaymentService {
         HttpEntity<MomoCreatePaymentRequest> entity = new HttpEntity<>(momoRequest, headers);
 
         try {
-            log.info("Sending create payment request to MoMo for payment #{}, endpoint: {}", orderId, momoEndpoint);
+            log.info("Sending create payment request to MoMo for payment #{}, endpoint: {}", orderId, endpoint);
             ResponseEntity<MomoCreatePaymentResponse> responseEntity = restTemplate.postForEntity(
-                    momoEndpoint,
+                    endpoint,
                     entity,
                     MomoCreatePaymentResponse.class
             );
@@ -747,7 +811,8 @@ public class PaymentServiceImpl implements PaymentService {
             saveGatewayLog(orderId, GatewayProvider.Momo, GatewayDirection.Request, requestId, true,
                     responseEntity.getStatusCode().value(), responseBody);
 
-            if (responseBody != null && responseBody.getResultCode() != null && responseBody.getResultCode() == 0) {
+            if (responseBody != null && responseBody.getResultCode() != null && responseBody.getResultCode() == 0
+                    && responseBody.getPayUrl() != null && !responseBody.getPayUrl().isBlank()) {
                 log.info("MoMo create payment succeeded for payment #{}. payUrl: {}", orderId, responseBody.getPayUrl());
                 return responseBody.getPayUrl();
             } else {
@@ -758,9 +823,27 @@ public class PaymentServiceImpl implements PaymentService {
             }
         } catch (BusinessException be) {
             throw be;
+        } catch (HttpStatusCodeException httpEx) {
+            String rawBody = httpEx.getResponseBodyAsString();
+            String errorMsg = rawBody;
+            Integer resultCode = -1;
+            try {
+                MomoCreatePaymentResponse errResp = objectMapper.readValue(rawBody, MomoCreatePaymentResponse.class);
+                if (errResp != null) {
+                    if (errResp.getMessage() != null && !errResp.getMessage().isBlank()) {
+                        errorMsg = errResp.getMessage();
+                    }
+                    if (errResp.getResultCode() != null) {
+                        resultCode = errResp.getResultCode();
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            log.error("MoMo gateway rejected request (HTTP {}): ResultCode={}, Body={}",
+                    httpEx.getStatusCode().value(), resultCode, rawBody);
+            throw new BusinessException("MOMO_ERROR", "Khởi tạo thanh toán MoMo thất bại: " + errorMsg + " (Mã: " + resultCode + ")", HttpStatus.BAD_GATEWAY);
         } catch (Exception e) {
             log.error("Exception while connecting to MoMo gateway: {}", e.getMessage(), e);
-            saveGatewayLog(orderId, GatewayProvider.Momo, GatewayDirection.Request, requestId, false, 500, e.getMessage());
             throw new BusinessException("MOMO_CONNECTION_ERROR", "Không thể kết nối đến cổng MoMo: " + e.getMessage(), HttpStatus.BAD_GATEWAY);
         }
     }
@@ -875,11 +958,14 @@ public class PaymentServiceImpl implements PaymentService {
     private void saveGatewayLog(String paymentIdStr, GatewayProvider provider, GatewayDirection direction,
                                 String eventKey, Boolean signatureValid, Integer httpStatus, Object payload) {
         try {
-            Long paymentId = null;
-            if (paymentIdStr != null) {
-                try { paymentId = Long.parseLong(paymentIdStr); } catch (Exception ignored) {}
+            if (eventKey != null && gatewayLogRepository.existsByProviderAndDirectionAndEventKey(provider, direction, eventKey)) {
+                return;
             }
-            String jsonPayload = objectMapper.writeValueAsString(payload);
+            Long paymentId = parsePaymentId(paymentIdStr);
+            String jsonPayload = objectMapper != null ? objectMapper.writeValueAsString(payload) : null;
+            if (jsonPayload == null) {
+                jsonPayload = "{}";
+            }
 
             PaymentGatewayLog logEntry = PaymentGatewayLog.builder()
                     .paymentId(paymentId)
@@ -896,6 +982,17 @@ public class PaymentServiceImpl implements PaymentService {
         } catch (Exception e) {
             log.error("Failed to save gateway log: {}", e.getMessage());
         }
+    }
+
+    private String normalizeGatewayTransactionId(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || "0".equals(trimmed)) {
+            return null;
+        }
+        return trimmed;
     }
 
     private Long parsePaymentId(String ref) {

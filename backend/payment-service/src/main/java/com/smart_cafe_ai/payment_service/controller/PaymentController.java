@@ -34,12 +34,28 @@ public class PaymentController {
     @PostMapping
     public ResponseEntity<ApiResponse<PaymentResponse>> createPayment(
             @Valid @RequestBody CreatePaymentRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKeyHeader,
             HttpServletRequest servletRequest
     ) {
+        if ((request.getIdempotencyKey() == null || request.getIdempotencyKey().isBlank())
+                && idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()) {
+            request.setIdempotencyKey(idempotencyKeyHeader.trim());
+        }
         String currentUserId = SecurityUtils.getCurrentUserId();
-        String clientIp = servletRequest.getRemoteAddr();
+        String clientIp = extractClientIp(servletRequest);
         PaymentResponse response = paymentService.createPayment(request, currentUserId, clientIp);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+    }
+
+    private String extractClientIp(HttpServletRequest servletRequest) {
+        String forwarded = servletRequest.getHeader("X-Forwarded-For");
+        String candidate = (forwarded != null && !forwarded.isBlank())
+                ? forwarded.split(",")[0].trim()
+                : servletRequest.getRemoteAddr();
+        if (candidate == null || candidate.isBlank() || candidate.contains(":")) {
+            return "127.0.0.1";
+        }
+        return candidate;
     }
 
     @GetMapping("/me")

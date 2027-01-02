@@ -38,64 +38,68 @@ public class VnPayUtil {
         StringBuilder hashData = new StringBuilder();
         StringBuilder query = new StringBuilder();
 
-        Iterator<String> itr = fieldNames.iterator();
-        while (itr.hasNext()) {
-            String fieldName = itr.next();
+        for (String fieldName : fieldNames) {
             String fieldValue = vnpParams.get(fieldName);
             if (fieldValue != null && !fieldValue.isEmpty()) {
+                if (!hashData.isEmpty()) {
+                    hashData.append('&');
+                    query.append('&');
+                }
+                String encodedValue = URLEncoder.encode(fieldValue, StandardCharsets.UTF_8);
+
                 // Build hash data
                 hashData.append(fieldName);
                 hashData.append('=');
-                hashData.append(URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII));
+                hashData.append(encodedValue);
 
                 // Build query
-                query.append(URLEncoder.encode(fieldName, StandardCharsets.US_ASCII));
+                query.append(URLEncoder.encode(fieldName, StandardCharsets.UTF_8));
                 query.append('=');
-                query.append(URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII));
-
-                if (itr.hasNext()) {
-                    query.append('&');
-                    hashData.append('&');
-                }
+                query.append(encodedValue);
             }
         }
 
         String queryUrl = query.toString();
-        String vnpSecureHash = hmacSHA512(secretKey, hashData.toString());
+        String vnpSecureHash = hmacSHA512(secretKey != null ? secretKey.trim() : null, hashData.toString());
         queryUrl += "&vnp_SecureHash=" + vnpSecureHash;
 
         return vnpayUrl + "?" + queryUrl;
     }
 
     public static boolean validateSignature(Map<String, String> fields, String secretKey) {
+        if (fields == null || secretKey == null || secretKey.isBlank()) {
+            return false;
+        }
         String vnpSecureHash = fields.get("vnp_SecureHash");
         if (vnpSecureHash == null || vnpSecureHash.isEmpty()) {
             return false;
         }
 
-        Map<String, String> params = new HashMap<>(fields);
-        params.remove("vnp_SecureHash");
-        params.remove("vnp_SecureHashType");
-
-        List<String> fieldNames = new ArrayList<>(params.keySet());
+        List<String> fieldNames = new ArrayList<>();
+        for (String key : fields.keySet()) {
+            if (key != null
+                    && key.startsWith("vnp_")
+                    && !"vnp_SecureHash".equals(key)
+                    && !"vnp_SecureHashType".equals(key)) {
+                fieldNames.add(key);
+            }
+        }
         Collections.sort(fieldNames);
 
         StringBuilder hashData = new StringBuilder();
-        Iterator<String> itr = fieldNames.iterator();
-        while (itr.hasNext()) {
-            String fieldName = itr.next();
-            String fieldValue = params.get(fieldName);
+        for (String fieldName : fieldNames) {
+            String fieldValue = fields.get(fieldName);
             if (fieldValue != null && !fieldValue.isEmpty()) {
-                hashData.append(fieldName);
-                hashData.append('=');
-                hashData.append(URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII));
-                if (itr.hasNext()) {
+                if (!hashData.isEmpty()) {
                     hashData.append('&');
                 }
+                hashData.append(fieldName);
+                hashData.append('=');
+                hashData.append(URLEncoder.encode(fieldValue, StandardCharsets.UTF_8));
             }
         }
 
-        String calculatedHash = hmacSHA512(secretKey, hashData.toString());
-        return calculatedHash.equalsIgnoreCase(vnpSecureHash);
+        String calculatedHash = hmacSHA512(secretKey.trim(), hashData.toString());
+        return calculatedHash != null && calculatedHash.equalsIgnoreCase(vnpSecureHash);
     }
 }

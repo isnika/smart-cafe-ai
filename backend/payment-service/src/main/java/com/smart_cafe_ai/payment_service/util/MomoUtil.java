@@ -43,7 +43,9 @@ public class MomoUtil {
             String requestType,
             String secretKey
     ) {
-        String raw = "accessKey=" + accessKey +
+        String trimmedAccessKey = accessKey != null ? accessKey.trim() : "";
+        String trimmedSecretKey = secretKey != null ? secretKey.trim() : "";
+        String raw = "accessKey=" + trimmedAccessKey +
                 "&amount=" + amount +
                 "&extraData=" + (extraData != null ? extraData : "") +
                 "&ipnUrl=" + ipnUrl +
@@ -53,7 +55,7 @@ public class MomoUtil {
                 "&redirectUrl=" + redirectUrl +
                 "&requestId=" + requestId +
                 "&requestType=" + requestType;
-        return hmacSHA256(secretKey, raw);
+        return hmacSHA256(trimmedSecretKey, raw);
     }
 
     public static boolean validateCallbackSignature(Map<String, ?> params, String accessKey, String secretKey) {
@@ -70,7 +72,7 @@ public class MomoUtil {
             return false;
         }
 
-        String raw = "accessKey=" + accessKey +
+        String raw = "accessKey=" + accessKey.trim() +
                 "&amount=" + getParamValue(params, "amount") +
                 "&extraData=" + getParamValue(params, "extraData") +
                 "&message=" + getParamValue(params, "message") +
@@ -84,7 +86,7 @@ public class MomoUtil {
                 "&resultCode=" + getParamValue(params, "resultCode") +
                 "&transId=" + getParamValue(params, "transId");
 
-        String calculated = hmacSHA256(secretKey, raw);
+        String calculated = hmacSHA256(secretKey.trim(), raw);
         return calculated != null && calculated.equalsIgnoreCase(receivedSignature);
     }
 

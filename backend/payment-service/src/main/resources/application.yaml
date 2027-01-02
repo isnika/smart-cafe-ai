@@ -62,9 +62,9 @@ app:
 # Payment Gateways Configuration (Sandbox Default)
 payment:
   vnpay:
-    url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-    tmn-code: ${VNPAY_TMN_CODE:LWBBGBH4}
-    hash-secret: ${VNPAY_HASH_SECRET:YILRBVCGESHZNWWBIQJZUMVQASWQSKMO}
+    url: ${VNPAY_URL:https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
+    tmn-code: ${VNPAY_TMN_CODE:B4GCD6XY}
+    hash-secret: ${VNPAY_HASH_SECRET:SFMGAQELQPRTWKMCXZJNFBBUFVYFLQHS}
     return-url: ${VNPAY_RETURN_URL:http://localhost:3000/payment/vnpay-return}
     version: "2.1.0"
     command: "pay"
@@ -72,9 +72,9 @@ payment:
     locale: "vn"
   momo:
     endpoint: ${MOMO_ENDPOINT:https://test-payment.momo.vn/v2/gateway/api/create}
-    partner-code: ${MOMO_PARTNER_CODE:MOMOBKUN20180529}
-    access-key: ${MOMO_ACCESS_KEY:klm05TvNBzhg7h7j}
-    secret-key: ${MOMO_SECRET_KEY:at67qH6mk8w5Y1nAyMoYKMWACiEi2bsa}
+    partner-code: ${MOMO_PARTNER_CODE:MOMO}
+    access-key: ${MOMO_ACCESS_KEY:F8BBA842ECF85}
+    secret-key: ${MOMO_SECRET_KEY:K951B6PE1waDMi640xX08PD3vg6EkVlz}
     return-url: ${MOMO_RETURN_URL:http://localhost:3000/payment/momo-return}
     notify-url: ${MOMO_NOTIFY_URL:http://localhost:8085/payments/momo/ipn}
 
